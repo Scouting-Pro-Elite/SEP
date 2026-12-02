@@ -27559,6 +27559,23 @@ global.SPE_BD = {
   // Capa de datos (etapa 1, sin interfaz todavía). Importador CSV/JSON/XLSX (etapa 2): solo desde la interfaz, con confirmación
   profile: function () { syncProfile(); return S.profile; },
   universe: function () { need(); var f = readFilters(); return buildAgg({ pais: '', liga: '', temp: f.temp, club: '' }).list.slice(); },   // solo lectura (Ranking SPE): todos los jugadores del período elegido, sin los demás filtros de la tabla
+  // Lectura para el Planificador de plantillas (SOLO LEE: no escribe nada en la base). Arma la base igual que onShow()
+  // si todavía no se cargó (así la pantalla Base de datos queda bien armada después) y devuelve la última temporada de cada jugador.
+  plannerPlayers: async function () {
+    init(); syncProfile();
+    if (!S.profile) return null;
+    if (!S.loaded) { var gen = S.gen; await load(); if (gen !== S.gen) return null; refreshAll(false); }
+    var keep = S.aggC, list;
+    try { list = buildAgg({ pais: '', liga: '', temp: '__last', club: '' }).list.slice(); } finally { S.aggC = keep; }   // no pisa el caché de la tabla
+    return list.map(function (r) {
+      var m = manualOf(r.id), codes = [];
+      if (m) codes = manualCodes(m); else { var d = declOf(r); if (d && d.codes && d.codes.length) codes = d.codes.slice(); }
+      var hasId = r.id !== undefined && r.id !== null && r.id !== '';
+      return { id: hasId ? String(r.id) : '', nombre: r.nombre ? String(r.nombre).trim() : '', club: r.club ? String(r.club) : '',
+               edad: (r._edad !== null && r._edad !== undefined) ? r._edad : '', posicion: codes.length ? codes.map(posLabel).join(' · ') : (r._pos || ''),
+               codigos: codes, liga: r.liga ? String(r.liga) : '', min: minOf(r) || 0, busq: r._n || norm(r.nombre) };
+    });
+  },
   counts: counts,
   scouting: { get: scoutGet, all: scoutAll, set: scoutSet, setFavorite: function (id, v) { return scoutSet(id, { favorito: v !== false }); } },
   lists: { create: listCreate, add: listAdd, removeItem: listRemoveItem, all: listAll },
@@ -27780,7 +27797,11 @@ global.SPE_BD = {
     const ESTADOS = ['yellow', 'red', 'green', 'blue'];
     const DEFAULT_LEGEND = { yellow: 'Cesión / Préstamo', red: 'Se va / Salida', green: 'Llega / Incorporación', blue: 'A seguimiento' };
 
-    const ui = { id: null, slot: null, mode: 'list', tab: 'squad', squadId: '', q: '', onlyFit: true, legend: false };
+    const ui = { id: null, slot: null, mode: 'list', tab: 'squad', squadId: '', q: '', onlyFit: true, legend: false, dbList: null, dbState: '' };
+    const DB_LIMIT = 60;   // máximo de jugadores de la Base que se dibujan a la vez (la base puede tener miles)
+    // Posición de la Base (código) -> línea de la cancha del planificador. Los carrileros juegan en defensa o en medio.
+    const CODE_FAM = { ARQ: ['POR'], CEN: ['DEF'], LD: ['DEF'], LI: ['DEF'], CAD: ['DEF', 'MED'], CAI: ['DEF', 'MED'], MCD: ['MED'], MC: ['MED'], INT: ['MED'], ENG: ['MED'],
+        EXD: ['DEL'], EXI: ['DEL'], SD: ['DEL'], DC: ['DEL'] };
     let saveTimer = null;
     let toastTimer = null;
 
@@ -28319,7 +28340,7 @@ global.SPE_BD = {
 
     // ---------- agregar jugadores ----------
     function startAdd() {
-        ui.mode = 'add'; ui.q = '';
+        ui.mode = 'add'; ui.q = ''; ui.dbList = null; ui.dbState = '';
         const sq = (db.squads || []);
         if (!ui.squadId || !sq.find(s => s.id === ui.squadId)) ui.squadId = sq.length ? sq[0].id : '';
         renderModal();
@@ -28336,6 +28357,12 @@ global.SPE_BD = {
                 origen: 'Equipo guardado'
             }));
         }
+        if (ui.tab === 'db') {
+            return (ui.dbList || []).map(r => ({
+                nombre: r.nombre, club: r.club, dorsal: '', posicion: r.posicion, edad: r.edad, origen: 'Base de datos',
+                dbId: r.id, fams: [].concat(...(r.codigos || []).map(c => CODE_FAM[c] || [])), liga: r.liga, min: r.min, busq: r.busq
+            }));
+        }
         return (db.players || []).filter(r => r && r.data && String(r.data.nombre || '').trim()).map(r => ({
             nombre: String(r.data.nombre).trim(), club: r.data.club || '', dorsal: '', posicion: r.data.posicion || '', edad: r.data.edad || '',
             origen: 'Perfil de jugador'
@@ -28344,7 +28371,7 @@ global.SPE_BD = {
 
     function renderAddBody(p, code) {
         const tabs = '<div class="prj-tabs">' +
-            [['squad', 'fa-users-rectangle', 'Equipos guardados'], ['players', 'fa-person', 'Perfiles de jugadores'], ['manual', 'fa-keyboard', 'Escribir nombre']]
+            [['squad', 'fa-users-rectangle', 'Equipos guardados'], ['db', 'fa-database', 'Base de datos'], ['players', 'fa-person', 'Perfiles de jugadores'], ['manual', 'fa-keyboard', 'Escribir nombre']]
                 .map(t => '<button type="button" class="prj-tab' + (ui.tab === t[0] ? ' on' : '') + '" onclick="PRJ.setTab(\'' + t[0] + '\')"><i class="fa-solid ' + t[1] + '"></i> ' + t[2] + '</button>').join('') + '</div>';
         if (ui.tab === 'manual') {
             return tabs +
@@ -28367,7 +28394,7 @@ global.SPE_BD = {
         } else {
             head = '<div class="prj-filter-row">';
         }
-        head += '<input type="text" id="prj-q" placeholder="Buscar por nombre..." value="' + esc(ui.q) + '" autocomplete="off"></div>';
+        head += '<input type="text" id="prj-q" placeholder="' + (ui.tab === 'db' ? 'Buscar por nombre o club...' : 'Buscar por nombre...') + '" value="' + esc(ui.q) + '" autocomplete="off"></div>';
         if (fam) head += '<label class="prj-check" style="margin-bottom:0.8rem;"><input type="checkbox" id="prj-fit" ' + (ui.onlyFit ? 'checked' : '') + '> Mostrar solo jugadores de posición afín (' + esc(slotTitle(code)) + ')</label>';
         return tabs + head + '<div id="prj-results"></div>';
     }
@@ -28380,28 +28407,37 @@ global.SPE_BD = {
         const fam = FAMILY[code] || '';
         const q = norm(ui.q);
         const all = candidates();
-        const inSlot = new Set(entriesOf(p, ui.slot).map(e => norm(e.nombre)));
-        const inProject = new Set();
-        Object.values(p.depth || {}).forEach(arr => (arr || []).forEach(e => inProject.add(norm(e.nombre))));
-        let items = all.filter(c => !q || norm(c.nombre).includes(q));
+        const slotEntries = entriesOf(p, ui.slot);
+        const projEntries = [].concat(...Object.values(p.depth || {}).map(a => a || []));
+        const isDb = ui.tab === 'db';
+        if (isDb && ui.dbState === 'loading') { box.innerHTML = '<div class="prj-empty"><i class="fa-solid fa-spinner fa-spin"></i> Cargando la Base de datos…</div>'; return; }
+        if (isDb && ui.dbState === 'noprofile') { box.innerHTML = '<div class="prj-empty">Iniciá sesión con un perfil para usar la Base de datos.</div>'; return; }
+        if (isDb && ui.dbState === 'error') { box.innerHTML = '<div class="prj-empty">No se pudo leer la Base de datos. Probá abrirla desde el menú <b>Base de datos</b> y volvé.</div>'; return; }
+        let items = all.filter(c => !q || norm(c.busq || c.nombre).includes(q));
         let hidden = 0;
         if (fam && ui.onlyFit) {
-            const fit = items.filter(c => { const f = posFamily(c.posicion); return !f || f === fam || (fam === 'DEF' && f === 'DEF'); });
+            // Sin posición conocida (f vacío) se muestra siempre, para no esconder jugadores que no tienen el dato.
+            const fit = items.filter(c => { const fs = (c.fams && c.fams.length) ? c.fams : [posFamily(c.posicion)]; return fs.some(f => !f || f === fam); });
             hidden = items.length - fit.length;
             items = fit;
         }
-        if (!all.length) { box.innerHTML = '<div class="prj-empty">' + (ui.tab === 'squad' ? 'Este equipo no tiene jugadores cargados.' : 'No hay perfiles de jugadores guardados.') + '</div>'; return; }
+        if (!all.length) { box.innerHTML = '<div class="prj-empty">' + (ui.tab === 'squad' ? 'Este equipo no tiene jugadores cargados.' : isDb ? 'La Base de datos está vacía. Importá un archivo desde <b>Base de datos</b>.' : 'No hay perfiles de jugadores guardados.') + '</div>'; return; }
+        let more = 0;
+        if (isDb) {
+            if (!q) items = items.slice().sort((a, b) => (b.min || 0) - (a.min || 0));   // sin búsqueda: los que más jugaron primero
+            if (items.length > DB_LIMIT) { more = items.length - DB_LIMIT; items = items.slice(0, DB_LIMIT); }
+        }
         if (!items.length) { box.innerHTML = '<div class="prj-empty">No hay resultados' + (hidden ? ' (hay ' + hidden + ' de otras posiciones ocultos por el filtro)' : '') + '.</div>'; return; }
         box.innerHTML = items.map((c, idx) => {
-            const key = norm(c.nombre);
-            const added = inSlot.has(key);
-            const elsewhere = !added && inProject.has(key);
-            const meta = [c.posicion, c.edad ? c.edad + ' años' : '', c.club && ui.tab === 'players' ? c.club : ''].filter(Boolean).map(esc).join(' · ');
+            const added = slotEntries.some(e => sameEntry(e, c));
+            const elsewhere = !added && projEntries.some(e => sameEntry(e, c));
+            const meta = [c.posicion, c.edad ? c.edad + ' años' : '', c.club && ui.tab !== 'squad' ? c.club : '', isDb && c.liga ? c.liga : ''].filter(Boolean).map(esc).join(' · ');
             return '<button type="button" class="prj-cand' + (added ? ' added' : '') + '" data-i="' + idx + '">' +
                 '<span class="prj-cand-dorsal">' + (esc(c.dorsal) || '·') + '</span>' +
                 '<span class="prj-cand-main"><b>' + esc(c.nombre) + '</b><small>' + (meta || 'Sin datos') + (elsewhere ? ' · ya está en otro puesto' : '') + '</small></span>' +
                 '<span class="prj-cand-plus"><i class="fa-solid ' + (added ? 'fa-check' : 'fa-plus') + '"></i></span></button>';
-        }).join('') + (hidden ? '<div class="prj-empty" style="padding:0.4rem;">' + hidden + ' jugadores de otras posiciones ocultos.</div>' : '');
+        }).join('') + (more ? '<div class="prj-empty" style="padding:0.4rem;">Mostrando ' + DB_LIMIT + ' de ' + (more + DB_LIMIT).toLocaleString('es-AR') + '. Escribí un nombre o club para acotar.</div>' : '')
+            + (hidden ? '<div class="prj-empty" style="padding:0.4rem;">' + hidden.toLocaleString('es-AR') + ' jugadores de otras posiciones ocultos.</div>' : '');
         box._items = items;
     }
 
@@ -28421,6 +28457,7 @@ global.SPE_BD = {
                 if (c) addEntry(c);
             });
             renderResults();
+            if (ui.tab === 'db' && ui.dbList === null && ui.dbState !== 'loading') loadDb();
         }
         const mn = document.getElementById('prj-m-nombre');
         if (mn) {
@@ -28429,12 +28466,33 @@ global.SPE_BD = {
         }
     }
 
+    // Dos fichas son la misma persona si comparten ID de la Base (hay homónimos); si alguna no tiene ID, se compara por nombre.
+    const sameEntry = (e, c) => (c.dbId && e.dbId) ? e.dbId === c.dbId : norm(e.nombre) === norm(c.nombre);
+
+    // Trae los jugadores de la Base de datos (solo lectura). Si el usuario cambia de pestaña mientras carga, se descarta el resultado.
+    async function loadDb() {
+        ui.dbState = 'loading'; renderResults();
+        const slotAtStart = ui.slot;
+        try {
+            if (!window.SPE_BD || typeof SPE_BD.plannerPlayers !== 'function') throw new Error('Base de datos no disponible');
+            const list = await SPE_BD.plannerPlayers();
+            if (ui.mode !== 'add' || ui.slot !== slotAtStart) return;
+            if (list === null) { ui.dbState = 'noprofile'; ui.dbList = []; }
+            else { ui.dbList = list.filter(r => r && r.nombre); ui.dbState = 'ok'; }
+        } catch (e) {
+            console.error('[Planificador] Base de datos', e);
+            if (ui.mode !== 'add') return;
+            ui.dbState = 'error'; ui.dbList = [];
+        }
+        renderResults();
+    }
+
     function addEntry(c) {
         const p = cur(); if (!p) return;
         if (!p.depth[ui.slot]) p.depth[ui.slot] = [];
         const arr = p.depth[ui.slot];
-        if (arr.some(e => norm(e.nombre) === norm(c.nombre))) { toast(c.nombre + ' ya está en este puesto'); return; }
-        arr.push({ uid: uid(), nombre: c.nombre, club: c.club || '', dorsal: c.dorsal || '', posicion: c.posicion || '', edad: c.edad || '', origen: c.origen || '', estado: c.estado || '', nota: '' });
+        if (arr.some(e => sameEntry(e, c))) { toast(c.nombre + ' ya está en este puesto'); return; }
+        arr.push({ uid: uid(), nombre: c.nombre, club: c.club || '', dorsal: c.dorsal || '', posicion: c.posicion || '', edad: c.edad || '', origen: c.origen || '', estado: c.estado || '', nota: '', dbId: c.dbId || '' });
         persist();
         renderResults();
         renderPitch(); renderSummary();
