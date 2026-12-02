@@ -27614,12 +27614,20 @@ global.SPE_BD = {
     .prj-hint { margin-top: 0.8rem; font-size: 0.78rem; color: var(--text-muted); text-align: center; }
 
     /* Colores de los resaltadores (marcador sobre el nombre) */
-    .prj-c-yellow { --hl: #facc15; --hl-fg: #1c1917; }
-    .prj-c-red    { --hl: #ef4444; --hl-fg: #ffffff; }
-    .prj-c-green  { --hl: #22c55e; --hl-fg: #052e16; }
-    .prj-c-blue   { --hl: #38bdf8; --hl-fg: #082f49; }
-    .prj-hl { background: var(--hl); color: var(--hl-fg); padding: 0 0.35em; border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; font-weight: 600; }
-    .prj-sw-yellow { background: #facc15; } .prj-sw-red { background: #ef4444; } .prj-sw-green { background: #22c55e; } .prj-sw-blue { background: #38bdf8; }
+    .prj-c-yellow { --hl: #facc15; --hl-fg: #000; }
+    .prj-c-red    { --hl: #f87171; --hl-fg: #000; }
+    .prj-c-green  { --hl: #4ade80; --hl-fg: #000; }
+    .prj-c-blue   { --hl: #38bdf8; --hl-fg: #000; }
+    /* Letra negra fuerte sobre cualquier color (el !important evita que .prj-slot-sub u otros la pisen con blanco) */
+    .prj-hl { background: var(--hl); color: #000 !important; padding: 0 0.35em; border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; font-weight: 800 !important; text-shadow: none !important; }
+    .prj-etag { color: #000 !important; }
+    .prj-sw-new { border: 2px solid transparent; }
+    .prj-palette { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0.6rem 0; }
+    .prj-pal { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+    .prj-pal.on { border-color: #fff; box-shadow: 0 0 0 2px var(--bg-app), 0 0 0 4px rgba(255,255,255,0.4); }
+    .prj-newlabel { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+    .prj-colorin { width: 44px; height: 34px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: none; cursor: pointer; flex: none; }
+    .prj-sw-yellow { background: #facc15; } .prj-sw-red { background: #f87171; } .prj-sw-green { background: #4ade80; } .prj-sw-blue { background: #38bdf8; }
 
     /* Cancha */
     .prj-pitch-wrap { width: 100%; max-width: 560px; margin: 0 auto; }
@@ -27814,6 +27822,24 @@ global.SPE_BD = {
     const persist = () => { try { saveDB(); } catch (e) { console.error(e); } };
     const persistSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 450); };
     const legendOf = (p) => Object.assign({}, DEFAULT_LEGEND, p && p.legend || {});
+    // Etiquetas = las 4 fijas (se les puede cambiar el nombre) + las que crea el usuario (nombre y color propios, se pueden borrar).
+    const MAX_CUSTOM = 12;
+    const PALETTE = ['#fb923c', '#c084fc', '#f472b6', '#2dd4bf', '#a3e635', '#22d3ee', '#fde68a', '#d6a77a', '#cbd5e1', '#ffffff'];
+    const customOf = (p) => (p && Array.isArray(p.customLabels)) ? p.customLabels : [];
+    const labelsOf = (p) => { const lg = legendOf(p); return ESTADOS.map(k => ({ k, nombre: lg[k], std: true })).concat(customOf(p).map(c => ({ k: c.id, nombre: c.nombre, color: c.color }))); };
+    const findLabel = (p, k) => k ? labelsOf(p).find(l => l.k === k) || null : null;
+    const labelName = (p, k) => { const l = findLabel(p, k); return l ? l.nombre : ''; };
+    // Fragmentos para pintar una marca: clase y estilo. Si la etiqueta ya no existe (se borró), no se pinta nada.
+    const hlC = (p, k) => { const l = findLabel(p, k); return !l ? '' : l.std ? ' prj-hl prj-c-' + k : ' prj-hl'; };
+    const hlS = (p, k) => { const l = findLabel(p, k); return (l && !l.std) ? ' style="--hl:' + l.color + ';"' : ''; };
+    const swAttr = (l) => l.std ? ' class="sw prj-sw-' + l.k + '"' : ' class="sw" style="background:' + l.color + ';"';
+    // Si el color elegido es oscuro se aclara hasta que la letra negra se lea bien.
+    const readable = (hex) => {
+        let c = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16)), n = 0;
+        const lum = () => (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
+        while (lum() < 0.5 && n++ < 15) c = c.map(v => v + (255 - v) * 0.2);
+        return '#' + c.map(v => Math.round(Math.min(255, v)).toString(16).padStart(2, '0')).join('');
+    };
 
     function toast(msg) {
         const t = document.getElementById('prj-toast');
@@ -28086,8 +28112,7 @@ global.SPE_BD = {
         const p = cur();
         const box = document.getElementById('prj-legend');
         if (!p || !box) return;
-        const lg = legendOf(p);
-        box.innerHTML = ESTADOS.map(k => '<span><i class="sw prj-sw-' + k + '"></i>' + esc(lg[k]) + '</span>').join('');
+        box.innerHTML = labelsOf(p).map(l => '<span><i' + swAttr(l) + '></i>' + esc(l.nombre) + '</span>').join('');
     }
 
     const PITCH_SVG = '<svg viewBox="0 0 68 92" preserveAspectRatio="none" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="0.35">' +
@@ -28146,15 +28171,16 @@ global.SPE_BD = {
                         if (cap === 1) { shown = []; extra = subs.length; }
                         else { shown = subs.slice(0, cap - 1); extra = subs.length - shown.length; }
                     }
-                    subHtml = shown.map(e => '<span class="prj-slot-sub' + (e.estado ? ' prj-hl prj-c-' + e.estado : '') + '">' + esc(e.nombre) + '</span>').join('') +
+                    subHtml = shown.map(e => '<span class="prj-slot-sub' + hlC(p, e.estado) + '"' + hlS(p, e.estado) + '>' + esc(e.nombre) + '</span>').join('') +
                         (extra ? '<span class="prj-slot-sub more">+' + extra + ' más</span>' : '');
                 }
             }
-            const nameCls = first ? ('prj-slot-name' + (first.estado ? ' prj-hl prj-c-' + first.estado : '')) : 'prj-slot-name empty';
+            const nameCls = first ? ('prj-slot-name' + hlC(p, first.estado)) : 'prj-slot-name empty';
+            const nameSty = first ? hlS(p, first.estado) : '';
             return '<button type="button" class="prj-slot" style="left:' + s.x.toFixed(2) + '%;top:' + s.y.toFixed(2) + '%;width:' + s.w.toFixed(1) + '%;" ' +
                 'onclick="PRJ.openSlot(\'' + s.id + '\')" aria-label="' + esc(slotTitle(s.code)) + '">' +
                 '<span class="prj-dot-pos' + (arr.length ? ' has' : '') + '">' + s.code + (showBadge ? '<span class="prj-badge">' + arr.length + '</span>' : '') + '</span>' +
-                '<span class="' + nameCls + '">' + (first ? esc(first.nombre) : 'Vacante') + '</span>' + subHtml + '</button>';
+                '<span class="' + nameCls + '"' + nameSty + '>' + (first ? esc(first.nombre) : 'Vacante') + '</span>' + subHtml + '</button>';
         }).join('');
         watchPitch(box);
     }
@@ -28174,10 +28200,10 @@ global.SPE_BD = {
     }
 
     function entryLine(e, code, i) {
-        const lg = legendOf(cur());
-        const tag = e.estado ? ' <span class="prj-etag prj-c-' + e.estado + '">' + esc(lg[e.estado]) + '</span>' : '';
+        const pp = cur();
+        const tag = findLabel(pp, e.estado) ? ' <span class="prj-etag' + hlC(pp, e.estado).replace(' prj-hl', '') + '"' + hlS(pp, e.estado) + '>' + esc(labelName(pp, e.estado)) + '</span>' : '';
         return '<div class="prj-sum-line"><span class="prj-sum-rank">' + (code === 'pool' ? '·' : (i === 0 ? 'Tit.' : i === 1 ? 'Sup.' : (code === 'POR' && i === 2 ? '3° arq.' : (i + 1) + '°'))) + '</span>' +
-            '<span class="' + (e.estado ? 'prj-hl prj-c-' + e.estado : '') + '">' + esc(e.nombre) + '</span>' +
+            '<span class="' + hlC(cur(), e.estado).trim() + '"' + hlS(cur(), e.estado) + '>' + esc(e.nombre) + '</span>' +
             (e.club ? '<span class="prj-sum-note">' + esc(e.club) + '</span>' : '') + tag +
             (e.nota ? '<span class="prj-sum-note">— ' + esc(e.nota) + '</span>' : '') + '</div>';
     }
@@ -28245,19 +28271,77 @@ global.SPE_BD = {
     }
 
     function renderLegendBody(p) {
-        const lg = legendOf(p);
-        return '<p style="color:var(--text-muted); font-size:0.82rem; margin-bottom:1rem;">Poné el significado que quieras a cada color (por ejemplo: amarillo = cesión, rojo = se va).</p>' +
-            ESTADOS.map(k => '<div class="form-group" style="display:flex; align-items:center; gap:0.7rem; margin-bottom:0.8rem;">' +
-                '<span class="prj-dotbtn prj-sw-' + k + '" style="flex:none; cursor:default;"></span>' +
-                '<input type="text" value="' + esc(lg[k]) + '" maxlength="30" oninput="PRJ.setLegend(\'' + k + '\', this.value)"></div>').join('');
+        const rows = labelsOf(p).map(l => '<div class="form-group" style="display:flex; align-items:center; gap:0.7rem; margin-bottom:0.8rem;">' +
+            (l.std
+                ? '<span class="prj-dotbtn prj-sw-' + l.k + '" style="flex:none; cursor:default;"></span>'
+                : '<input type="color" class="prj-colorin" value="' + l.color + '" aria-label="Color" oninput="PRJ.setLabelColor(\'' + l.k + '\', this)">') +
+            '<input type="text" value="' + esc(l.nombre) + '" maxlength="30" oninput="PRJ.setLegend(\'' + l.k + '\', this.value)">' +
+            (l.std ? '' : '<button class="prj-ic danger" type="button" title="Borrar etiqueta" aria-label="Borrar etiqueta" onclick="PRJ.deleteLabel(\'' + l.k + '\')"><i class="fa-solid fa-trash"></i></button>') +
+            '</div>').join('');
+        const full = customOf(p).length >= MAX_CUSTOM;
+        const create = full
+            ? '<p class="prj-hint" style="text-align:left;">Llegaste al máximo de ' + MAX_CUSTOM + ' etiquetas propias. Borrá alguna para crear otra.</p>'
+            : '<div class="prj-newlabel"><label><i class="fa-solid fa-plus"></i> Crear etiqueta nueva</label>' +
+              '<div style="display:flex; align-items:center; gap:0.7rem; margin-top:0.5rem;">' +
+              '<input type="color" class="prj-colorin" id="prj-nl-color" value="' + PALETTE[0] + '" aria-label="Color de la etiqueta nueva">' +
+              '<input type="text" id="prj-nl-name" maxlength="30" placeholder="Nombre (ej: Renovar contrato)" onkeydown="if(event.key===\'Enter\') PRJ.createLabel()"></div>' +
+              '<div class="prj-palette" role="group" aria-label="Colores sugeridos">' +
+              PALETTE.map((c, i) => '<button type="button" class="prj-pal' + (i === 0 ? ' on' : '') + '" style="background:' + c + ';" aria-label="Color ' + c + '" onclick="PRJ.pickColor(\'' + c + '\', this)"></button>').join('') + '</div>' +
+              '<button class="btn btn-primary" type="button" style="width:100%;" onclick="PRJ.createLabel()"><i class="fa-solid fa-plus"></i> Crear etiqueta</button></div>';
+        return '<p style="color:var(--text-muted); font-size:0.82rem; margin-bottom:1rem;">Cambiá el nombre de cada color o creá etiquetas nuevas con el color que quieras. El nombre del jugador siempre se ve en negro sobre el color.</p>' +
+            rows + create;
     }
 
     function setLegend(k, v) {
         const p = cur();
         if (!p) return;
-        if (!p.legend) p.legend = Object.assign({}, DEFAULT_LEGEND);
-        p.legend[k] = v;
+        const c = customOf(p).find(x => x.id === k);
+        if (c) c.nombre = v;
+        else { if (!p.legend) p.legend = Object.assign({}, DEFAULT_LEGEND); p.legend[k] = v; }
         persistSoon();
+    }
+
+    function pickColor(c, btn) {
+        const inp = document.getElementById('prj-nl-color');
+        if (inp) inp.value = c;
+        document.querySelectorAll('.prj-pal').forEach(b => b.classList.toggle('on', b === btn));
+    }
+
+    function createLabel() {
+        const p = cur(); if (!p) return;
+        const nameEl = document.getElementById('prj-nl-name'), colEl = document.getElementById('prj-nl-color');
+        const nombre = ((nameEl && nameEl.value) || '').trim();
+        if (!nombre) { toast('Escribí el nombre de la etiqueta'); if (nameEl) nameEl.focus(); return; }
+        if (customOf(p).length >= MAX_CUSTOM) { toast('Máximo ' + MAX_CUSTOM + ' etiquetas propias'); return; }
+        let color = ((colEl && colEl.value) || '').toLowerCase();
+        if (!/^#[0-9a-f]{6}$/.test(color)) color = PALETTE[0];
+        if (!Array.isArray(p.customLabels)) p.customLabels = [];
+        p.customLabels.push({ id: 'c_' + Math.random().toString(36).slice(2, 8), nombre, color: readable(color) });
+        persist();
+        renderModal(); renderLegend();
+        toast('Etiqueta creada: ' + nombre);
+    }
+
+    // El input de color puede ser oscuro: se guarda aclarado para que la letra negra se lea siempre.
+    function setLabelColor(id, inputEl) {
+        const p = cur(); if (!p) return;
+        const c = customOf(p).find(x => x.id === id); if (!c) return;
+        c.color = readable(String(inputEl.value).toLowerCase());
+        persistSoon();
+        renderPitch(); renderSummary(); renderLegend();
+    }
+
+    function deleteLabel(id) {
+        const p = cur(); if (!p) return;
+        const c = customOf(p).find(x => x.id === id); if (!c) return;
+        let used = 0;
+        Object.values(p.depth || {}).forEach(arr => (arr || []).forEach(e => { if (e.estado === id) used++; }));
+        const msg = '¿Borrar la etiqueta "' + c.nombre + '"?' + (used ? ' Se la saca a ' + used + ' jugador' + (used === 1 ? '' : 'es') + ' (los jugadores no se borran).' : '');
+        if (!confirm(msg)) return;
+        p.customLabels = customOf(p).filter(x => x.id !== id);
+        Object.values(p.depth || {}).forEach(arr => (arr || []).forEach(e => { if (e.estado === id) e.estado = ''; }));
+        persist();
+        renderModal(); renderLegend(); renderPitch(); renderSummary();
     }
 
     function renderListBody(p, code) {
@@ -28273,12 +28357,12 @@ global.SPE_BD = {
             const meta = [e.club, e.posicion, e.edad ? e.edad + ' años' : '', e.origen].filter(Boolean).map(esc).join(' · ');
             html += '<div class="prj-entry">' +
                 '<div class="prj-entry-top"><span class="prj-rank">' + esc(rankLabel(code, i)) + '</span>' +
-                '<span class="prj-ename ' + (e.estado ? 'prj-hl prj-c-' + e.estado : '') + '">' + esc(e.nombre) + '</span>' +
+                '<span class="prj-ename' + hlC(p, e.estado) + '"' + hlS(p, e.estado) + '>' + esc(e.nombre) + '</span>' +
                 (meta ? '<span class="prj-meta">' + meta + '</span>' : '') +
                 '<button class="prj-ic danger" type="button" title="Quitar del puesto" onclick="PRJ.removeEntry(\'' + e.uid + '\')"><i class="fa-solid fa-trash"></i></button></div>' +
                 '<div class="prj-entry-tools"><div class="prj-dots" role="group" aria-label="Resaltar">' +
                 '<button type="button" class="prj-dotbtn none' + (!e.estado ? ' on' : '') + '" title="Sin marca" onclick="PRJ.setEstado(\'' + e.uid + '\',\'\')"><i class="fa-solid fa-ban"></i></button>' +
-                ESTADOS.map(k => '<button type="button" class="prj-dotbtn prj-sw-' + k + (e.estado === k ? ' on' : '') + '" title="' + esc(lg[k]) + '" aria-label="' + esc(lg[k]) + '" onclick="PRJ.setEstado(\'' + e.uid + '\',\'' + k + '\')"></button>').join('') +
+                labelsOf(p).map(l => '<button type="button" class="prj-dotbtn' + (l.std ? ' prj-sw-' + l.k : '') + (e.estado === l.k ? ' on' : '') + '"' + (l.std ? '' : ' style="background:' + l.color + ';"') + ' title="' + esc(l.nombre) + '" aria-label="' + esc(l.nombre) + '" onclick="PRJ.setEstado(\'' + e.uid + '\',\'' + l.k + '\')"></button>').join('') +
                 '</div>' +
                 '<button class="prj-ic" type="button" title="Subir" ' + (i === 0 ? 'disabled' : '') + ' onclick="PRJ.moveUp(\'' + e.uid + '\',-1)"><i class="fa-solid fa-arrow-up"></i></button>' +
                 '<button class="prj-ic" type="button" title="Bajar" ' + (i === arr.length - 1 ? 'disabled' : '') + ' onclick="PRJ.moveUp(\'' + e.uid + '\',1)"><i class="fa-solid fa-arrow-down"></i></button>' +
@@ -28379,7 +28463,7 @@ global.SPE_BD = {
                 '<div class="grid-2" style="gap:0.8rem;"><div class="form-group"><label>Club actual (opcional)</label><input type="text" id="prj-m-club" maxlength="60"></div>' +
                 '<div class="form-group"><label>Edad (opcional)</label><input type="text" id="prj-m-edad" maxlength="3" inputmode="numeric"></div></div>' +
                 '<div class="form-group"><label>Marca</label><select id="prj-m-estado"><option value="">Sin marca</option>' +
-                ESTADOS.map(k => '<option value="' + k + '">' + esc(legendOf(p)[k]) + '</option>').join('') + '</select></div>' +
+                labelsOf(p).map(l => '<option value="' + l.k + '">' + esc(l.nombre) + '</option>').join('') + '</select></div>' +
                 '<button class="btn btn-primary" type="button" style="width:100%;" onclick="PRJ.addManual()"><i class="fa-solid fa-plus"></i> Agregar</button>';
         }
         let head = '';
@@ -28528,7 +28612,7 @@ global.SPE_BD = {
             if (!arr.length) lines.push('   (vacante)');
             arr.forEach((e, i) => {
                 lines.push('   ' + (s.code === 'pool' ? '-' : rankLabel(s.code, i)) + ': ' + e.nombre +
-                    (e.club ? ' (' + e.club + ')' : '') + (e.estado ? ' [' + lg[e.estado] + ']' : '') + (e.nota ? ' — ' + e.nota : ''));
+                    (e.club ? ' (' + e.club + ')' : '') + (findLabel(p, e.estado) ? ' [' + labelName(p, e.estado) + ']' : '') + (e.nota ? ' — ' + e.nota : ''));
             });
         });
         if (p.notas) { lines.push('', 'Notas: ' + p.notas); }
@@ -28573,7 +28657,8 @@ global.SPE_BD = {
     window.PRJ = {
         create, open, duplicate, remove, renderList, setField, setPreset, step, toggle,
         openSlot, openLegend, closeModal, startAdd, backToList, setTab, setLegend,
-        removeEntry, setEstado, setNota, moveUp, moveTo, addManual, copySummary
+        removeEntry, setEstado, setNota, moveUp, moveTo, addManual, copySummary,
+        createLabel, deleteLabel, setLabelColor, pickColor
     };
     window.renderProjectsList = renderList;
 })();
