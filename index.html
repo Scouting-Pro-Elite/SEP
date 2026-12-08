@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<style>:root { color-scheme: dark; }</style>
     <meta name="theme-color" content="#09090b">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -3757,8 +3759,8 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
             </div>
 
             <div class="card" style="margin-top:1rem;">
-                <h4 style="margin-bottom:0.6rem;"><i class="fa-solid fa-list-check"></i> Resumen de diferencias</h4>
-                <ul id="compare-summary-list" style="margin:0; padding-left:1.3rem; line-height:1.8; font-size:0.88rem;"></ul>
+                <h4 style="margin-bottom:0.6rem;"><i class="fa-solid fa-pen-to-square"></i> Mis notas</h4>
+                <textarea id="compare-notes" rows="7" oninput="saveCompareNotes()" aria-label="Mis notas de la comparación" placeholder="Escribí acá los cambios y observaciones entre estas dos pizarras..." style="width:100%; resize:vertical; font-size:16px; line-height:1.5;"></textarea>
             </div>
         </div>
     </div>
@@ -13094,6 +13096,7 @@ function createHeatmapStrokeController(opts) {
     }
 
     function closeBoardCompareModal() {
+        if(compareNotesTimer) { clearTimeout(compareNotesTimer); compareNotesTimer = null; saveDB(); }
         document.getElementById('board-compare-modal').style.display = 'none';
     }
 
@@ -13330,6 +13333,7 @@ function createHeatmapStrokeController(opts) {
             el.style.left = disp.x + '%';
             el.style.top = disp.y + '%';
             el.style.backgroundColor = t.color || '#fff';
+            if(!isCone && window.spKits) el.style.backgroundImage = window.spKits.bgImage(t.color || '#ffffff', t.kit);
             el.innerHTML = isCone
                 ? '<i class="fa-solid fa-triangle-exclamation" style="font-size:12px;"></i>'
                 : `<span class="token-num">${escapeHtml(t.text) || ''}</span>`;
@@ -13352,20 +13356,6 @@ function createHeatmapStrokeController(opts) {
             layerEl.appendChild(ballEl);
         }
 
-        // Flechas/etiquetas de movimiento: se muestran sobre la pizarra B (destino),
-        // de la posición en A a la posición en B, para "ver" el desplazamiento sin
-        // tocar ninguna ficha real.
-        if(side === 'b' && showDiff && compareFilters.movements && diffInfo.moved.length) {
-            diffInfo.moved.forEach(m => {
-                const p1 = PitchView.toDisplay(m.a.x, m.a.y), p2 = PitchView.toDisplay(m.b.x, m.b.y);
-                const badge = document.createElement('div');
-                badge.className = 'compare-diff-badge';
-                badge.style.left = ((p1.x + p2.x) / 2) + '%';
-                badge.style.top = ((p1.y + p2.y) / 2) + '%';
-                badge.textContent = (m.a.text || '?') + ' se movió';
-                layerEl.appendChild(badge);
-            });
-        }
         if(side === 'b' && showDiff && compareFilters.ball && diffInfo.ballChanged && diffInfo.ballA && diffInfo.ballB) {
             const p1 = PitchView.toDisplay(diffInfo.ballA.x, diffInfo.ballA.y), p2 = PitchView.toDisplay(diffInfo.ballB.x, diffInfo.ballB.y);
             const badge = document.createElement('div');
@@ -13378,30 +13368,25 @@ function createHeatmapStrokeController(opts) {
         }
     }
 
-    function renderCompareSummary(boardA, boardB, diffInfo) {
-        const list = document.getElementById('compare-summary-list');
-        if(!list) return;
-        const items = [];
-        if(compareFilters.movements && diffInfo.moved.length) {
-            items.push(`${diffInfo.moved.length} jugador${diffInfo.moved.length === 1 ? '' : 'es'} cambiaron de posición.`);
-            diffInfo.moved.forEach(m => items.push(`&nbsp;&nbsp;• Jugador ${escapeHtml(m.a.text) || '?'}${m.a.name ? ' (' + escapeHtml(m.a.name) + ')' : ''}: cambió de posición.`));
-        }
-        if(compareFilters.players && diffInfo.onlyA.length) {
-            items.push(`${diffInfo.onlyA.length} jugador${diffInfo.onlyA.length === 1 ? '' : 'es'} solo en Pizarra A.`);
-            diffInfo.onlyA.forEach(t => items.push(`&nbsp;&nbsp;• Jugador ${escapeHtml(t.text) || '?'}${t.name ? ' (' + escapeHtml(t.name) + ')' : ''}: solo en A.`));
-        }
-        if(compareFilters.players && diffInfo.onlyB.length) {
-            items.push(`${diffInfo.onlyB.length} jugador${diffInfo.onlyB.length === 1 ? '' : 'es'} solo en Pizarra B.`);
-            diffInfo.onlyB.forEach(t => items.push(`&nbsp;&nbsp;• Jugador ${escapeHtml(t.text) || '?'}${t.name ? ' (' + escapeHtml(t.name) + ')' : ''}: solo en B.`));
-        }
-        if(compareFilters.drawings && (diffInfo.onlyDrawA || diffInfo.onlyDrawB)) {
-            if(diffInfo.onlyDrawA) items.push(`${diffInfo.onlyDrawA} dibujo${diffInfo.onlyDrawA === 1 ? '' : 's'} exclusivo${diffInfo.onlyDrawA === 1 ? '' : 's'} de Pizarra A.`);
-            if(diffInfo.onlyDrawB) items.push(`${diffInfo.onlyDrawB} dibujo${diffInfo.onlyDrawB === 1 ? '' : 's'} exclusivo${diffInfo.onlyDrawB === 1 ? '' : 's'} de Pizarra B.`);
-        }
-        if(compareFilters.ball && diffInfo.ballChanged) items.push('La posición de la pelota cambió.');
-        if(compareFilters.sequences && diffInfo.seqChanged) items.push('La secuencia/simulación táctica es diferente entre ambas pizarras.');
-
-        list.innerHTML = items.length ? items.map(t => `<li>${t}</li>`).join('') : '<li>Las dos pizarras son iguales (según las categorías tildadas arriba).</li>';
+    // Notas propias del usuario: se guardan en el informe, una por cada par de pizarras.
+    let compareNotesTimer = null;
+    function compareNotesKey() {
+        return [document.getElementById('compare-board-a').value, document.getElementById('compare-board-b').value].sort().join('|');
+    }
+    function loadCompareNotes() {
+        const report = getCompareReport();
+        const box = document.getElementById('compare-notes');
+        if(!report || !box) return;
+        const text = (report.compareNotes && report.compareNotes[compareNotesKey()]) || '';
+        if(box.value !== text) box.value = text;
+    }
+    function saveCompareNotes() {
+        const report = getCompareReport();
+        if(!report) return;
+        if(!report.compareNotes) report.compareNotes = {};
+        report.compareNotes[compareNotesKey()] = document.getElementById('compare-notes').value;
+        clearTimeout(compareNotesTimer);
+        compareNotesTimer = setTimeout(saveDB, 500);
     }
 
     function renderBoardComparison() {
@@ -13445,7 +13430,7 @@ function createHeatmapStrokeController(opts) {
         paintCompareTokens(document.getElementById('compare-tokens-a'), boardA, diffInfo, 'a');
         paintCompareTokens(document.getElementById('compare-tokens-b'), boardB, diffInfo, 'b');
 
-        renderCompareSummary(boardA, boardB, diffInfo);
+        loadCompareNotes();
     }
 
     // Escribe en la pizarra activa el nombre que el usuario tipea en el campo "Nombre de la Pizarra"
@@ -22338,21 +22323,25 @@ window.SP3D_ENGINE = SP3D;
 
   // ---------- Pintura de la ficha 2D ----------
   var GLOSS = 'radial-gradient(circle at 34% 28%, rgba(255,255,255,0.75) 0%, rgba(255,255,255,0.18) 30%, rgba(255,255,255,0) 55%), radial-gradient(circle at 70% 82%, rgba(0,0,0,0.32) 0%, rgba(0,0,0,0) 60%)';
-  function pattern(style, c1, c2) {
-    function seg(dir, parts) {
-      var out = [], pos = 0;
-      parts.forEach(function (p, i) { out.push((i % 2 ? c2 : c1) + ' ' + pos + '% ' + (pos + p) + '%'); pos += p; });
-      return 'linear-gradient(' + dir + ', ' + out.join(', ') + ')';
+  // El color se dibuja como imagen SVG: el modo oscuro forzado del celular invierte los fondos CSS (el blanco salía negro).
+  // Solo para colores claros: a los oscuros el modo forzado no los cambia como fondo CSS, y como imagen los invertiría.
+  function paint(style, c1, c2) {
+    if (hexLum(c1) <= 0.6 && (style === 'plain' || hexLum(c2) <= 0.6)) {
+      if (style === 'plain') return 'linear-gradient(transparent, transparent)';
+      var cuts = { stripes: [20, 20, 20, 20, 20], hoops: [20, 20, 20, 20, 20], halves: [50, 50], band: [34, 32, 34] }[style], pos = 0;
+      return 'linear-gradient(' + (style === 'stripes' || style === 'halves' ? '90deg' : '180deg') + ', ' +
+        cuts.map(function (p, i) { var seg = (i % 2 ? c2 : c1) + ' ' + pos + '% ' + (pos + p) + '%'; pos += p; return seg; }).join(', ') + ')';
     }
-    if (style === 'stripes') return seg('90deg', [20, 20, 20, 20, 20]);
-    if (style === 'hoops') return seg('180deg', [20, 20, 20, 20, 20]);
-    if (style === 'halves') return seg('90deg', [50, 50]);
-    if (style === 'band') return seg('180deg', [34, 32, 34]);
-    return '';
+    function r(x, y, w, h, c) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + c + '"/>'; }
+    var body = r(0, 0, 100, 100, c1);
+    if (style === 'stripes') body += r(20, 0, 20, 100, c2) + r(60, 0, 20, 100, c2);
+    if (style === 'hoops') body += r(0, 20, 100, 20, c2) + r(0, 60, 100, 20, c2);
+    if (style === 'halves') body += r(50, 0, 50, 100, c2);
+    if (style === 'band') body += r(0, 34, 100, 32, c2);
+    return "url('data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">' + body + '</svg>') + "')";
   }
   function bgImage(color, kit) {
-    var pat = kit && kit.style && kit.style !== 'plain' ? pattern(kit.style, color, kit.c2 || '#ffffff') : '';
-    return pat ? GLOSS + ', ' + pat : '';
+    return GLOSS + ', ' + paint((kit && kit.style) || 'plain', color, (kit && kit.c2) || '#ffffff');
   }
   function styleToken(tk, id, colorOverride) {
     if (!tk || tk.dataset.type === 'cone') return;
@@ -22472,7 +22461,7 @@ window.SP3D_ENGINE = SP3D;
     try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(customColors)); } catch (err) {}
   }
   function sw(group, value) {
-    return SWATCHES.concat(customColors).map(function (c) { return '<button type="button" class="spk-sw' + (c === value ? ' on' : '') + '" data-g="' + group + '" data-c="' + c + '" style="background:' + c + '" aria-label="' + c + '"></button>'; }).join('') +
+    return SWATCHES.concat(customColors).map(function (c) { return '<button type="button" class="spk-sw' + (c === value ? ' on' : '') + '" data-g="' + group + '" data-c="' + c + '" style="background-color:' + c + ';background-image:' + paint('plain', c) + '" aria-label="' + c + '"></button>'; }).join('') +
       '<input type="color" data-g="' + group + '" value="' + value + '" aria-label="Otro color">';
   }
   function render() {
@@ -22483,11 +22472,11 @@ window.SP3D_ENGINE = SP3D;
       '<button type="button" class="spk-tab' + (team === 'rival' ? ' on' : '') + '" data-team="rival"><i class="fa-solid fa-shield-halved"></i> Rival</button></div>' +
       '<span class="spk-lab" style="margin-top:0">Color de la camiseta</span><div class="spk-row">' + sw('shirt', k.shirt) + '</div>' +
       '<span class="spk-lab">Diseño</span><div class="spk-styles">' + STYLES.map(function (st) {
-        return '<button type="button" class="spk-st' + (k.style === st[0] ? ' on' : '') + '" data-style="' + st[0] + '"><i style="background-color:' + k.shirt + ';background-image:' + (bgImage(k.shirt, { style: st[0], c2: k.c2 }) || 'none') + '"></i>' + st[1] + '</button>';
+        return '<button type="button" class="spk-st' + (k.style === st[0] ? ' on' : '') + '" data-style="' + st[0] + '"><i style="background-color:' + k.shirt + ';background-image:' + bgImage(k.shirt, { style: st[0], c2: k.c2 }) + '"></i>' + st[1] + '</button>';
       }).join('') + '</div>' +
       (k.style !== 'plain' ? '<span class="spk-lab">Segundo color del diseño</span><div class="spk-row">' + sw('c2', k.c2) + '</div>' : '') +
       '<span class="spk-lab">Pantalón</span><div class="spk-row">' + sw('shorts', k.shorts) + '</div>' +
-      '<div class="spk-prev"><b style="background-color:' + k.shirt + ';background-image:' + (pr || GLOSS) + ';color:' + textOn(k.shirt) + '">9</b><span>Así se ve la ficha en la pizarra 2D. En 3D el muñeco usa la misma camiseta, el pantalón y las medias del color de la camiseta.</span></div>';
+      '<div class="spk-prev"><b style="background-color:' + k.shirt + ';background-image:' + pr + ';color:' + textOn(k.shirt) + '">9</b><span>Así se ve la ficha en la pizarra 2D. En 3D el muñeco usa la misma camiseta, el pantalón y las medias del color de la camiseta.</span></div>';
   }
   function build() {
     if (modal) return;
@@ -22546,7 +22535,7 @@ window.SP3D_ENGINE = SP3D;
     if (bridge.render3D) bridge.render3D();
   }
 
-  window.spKits = { swapSides: swapSides, open: open, close: close, styleToken: styleToken, restyleAll: restyleAll, applyToNew: applyToNew, groupFor: groupFor, refreshLinks: refreshLinks, applyKit: applyKit };
+  window.spKits = { bgImage: bgImage, swapSides: swapSides, open: open, close: close, styleToken: styleToken, restyleAll: restyleAll, applyToNew: applyToNew, groupFor: groupFor, refreshLinks: refreshLinks, applyKit: applyKit };
 })();
 </script>
 <script id="sp-board-ui-js">
