@@ -3637,8 +3637,8 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
     <div class="modal-content" style="width:460px;">
         <h4 style="margin-bottom: 1rem;"><i class="fa-solid fa-chess-board"></i> Sistemas Tácticos</h4>
         <p style="color:var(--text-muted); font-size:0.8rem; margin-bottom:1rem;">
-            Cargá el equipo propio y el rival, cada uno con su propio sistema. Se colocarán
-            automáticamente las 22 fichas (11 y 11) respetando ambas estructuras. Luego podés
+            Cargá tu equipo y, si querés, también el rival. Se colocarán
+            automáticamente 11 fichas por cada sistema elegido. Luego podés
             mover cada ficha a mano para ajustes asimétricos.
         </p>
 
@@ -3654,17 +3654,17 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
         <hr style="border-color: var(--border); margin: 1.2rem 0;">
 
         <div class="form-group">
-            <label><i class="fa-solid fa-circle" style="color:#ef4444;"></i> Nombre del equipo rival *</label>
+            <label><i class="fa-solid fa-circle" style="color:#ef4444;"></i> Nombre del equipo rival (opcional)</label>
             <input type="text" id="team-b-name" placeholder="Ej: Barcelona" maxlength="30">
         </div>
         <div class="form-group">
-            <label>Formación del equipo rival *</label>
+            <label>Formación del equipo rival (opcional)</label>
             <select id="formation-select-b"></select>
         </div>
 
         <div style="display:flex; gap:0.5rem; justify-content:flex-end; margin-top: 1.5rem; flex-wrap: wrap;">
             <button class="btn" onclick="closeFormationModal()">Cancelar</button>
-            <button class="btn btn-primary" onclick="applyFormation()"><i class="fa-solid fa-check"></i> Colocar 22 Fichas</button>
+            <button class="btn btn-primary" onclick="applyFormation()"><i class="fa-solid fa-check"></i> Colocar Fichas</button>
         </div>
     </div>
 </div>
@@ -15531,8 +15531,6 @@ function createHeatmapStrokeController(opts) {
         const faltantes = [];
         if(!nameA) faltantes.push('nombre del equipo propio');
         if(!formationA) faltantes.push('sistema del equipo propio');
-        if(!nameB) faltantes.push('nombre del equipo rival');
-        if(!formationB) faltantes.push('sistema del equipo rival');
         if(faltantes.length > 0) {
             alert('Faltan datos obligatorios:\n- ' + faltantes.join('\n- '));
             return;
@@ -15540,11 +15538,11 @@ function createHeatmapStrokeController(opts) {
         if(!activeBoard) { closeFormationModal(); return; }
 
         if(activeBoard.tokens && activeBoard.tokens.length > 0) {
-            if(!confirm('Esto reemplazará las fichas actuales de la pizarra por ' + nameA + ' (' + formationA + ') vs ' + nameB + ' (' + formationB + '). ¿Deseás continuar?')) return;
+            if(!confirm('Esto reemplazará las fichas actuales de la pizarra por ' + nameA + ' (' + formationA + ')' + (nameB || formationB ? ' vs ' + (nameB || 'Rival') + (formationB ? ' (' + formationB + ')' : '') : '') + '. ¿Deseás continuar?')) return;
         }
 
         const basePositionsA = buildFormationPositions(formationA);
-        const basePositionsB = buildFormationPositions(formationB);
+        const basePositionsB = formationB ? buildFormationPositions(formationB) : [];
         if(!basePositionsA || !basePositionsB) { alert('Sistema táctico inválido.'); return; }
 
         recordBoardHistory();
@@ -15570,7 +15568,7 @@ function createHeatmapStrokeController(opts) {
         if(equipoInput) equipoInput.value = nameA;
         if(rivalInput) rivalInput.value = nameB;
         if(formacionInput) {
-            formacionInput.value = nameA + ' ' + formationA + ' vs ' + nameB + ' ' + formationB;
+            formacionInput.value = nameA + ' ' + formationA + (nameB || formationB ? ' vs ' + (nameB || 'Rival') + (formationB ? ' ' + formationB : '') : '');
             syncBoardNameFromField(formacionInput.value);
         }
         // Estas mismas formaciones son la única fuente de "Sistema Táctico": quedan cargadas acá
@@ -22464,8 +22462,17 @@ window.SP3D_ENGINE = SP3D;
     if (t) { d.shirt = t.color || d.shirt; if (t.kit) { d.style = t.kit.style || 'plain'; d.c2 = t.kit.c2 || d.c2; d.shorts = t.kit.shorts || d.shorts; } }
     return d;
   }
+  var CUSTOM_KEY = 'sp_kit_custom_colors';
+  var customColors = [];
+  try { customColors = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]').filter(function (c) { return /^#[0-9a-f]{6}$/i.test(c); }); } catch (err) {}
+  function saveCustom(c) {
+    c = String(c).toLowerCase();
+    if (SWATCHES.indexOf(c) >= 0 || customColors.indexOf(c) >= 0) return;
+    customColors.push(c); if (customColors.length > 14) customColors.shift();
+    try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(customColors)); } catch (err) {}
+  }
   function sw(group, value) {
-    return SWATCHES.map(function (c) { return '<button type="button" class="spk-sw' + (c === value ? ' on' : '') + '" data-g="' + group + '" data-c="' + c + '" style="background:' + c + '" aria-label="' + c + '"></button>'; }).join('') +
+    return SWATCHES.concat(customColors).map(function (c) { return '<button type="button" class="spk-sw' + (c === value ? ' on' : '') + '" data-g="' + group + '" data-c="' + c + '" style="background:' + c + '" aria-label="' + c + '"></button>'; }).join('') +
       '<input type="color" data-g="' + group + '" value="' + value + '" aria-label="Otro color">';
   }
   function render() {
@@ -22506,7 +22513,7 @@ window.SP3D_ENGINE = SP3D;
       }
     });
     modal.addEventListener('change', function (e) {
-      var el = e.target; if (el.type === 'color' && el.dataset.g) { cur[team][el.dataset.g] = el.value; var box = modal.querySelector('.modal-content'), y = box.scrollTop; render(); box.scrollTop = y; }
+      var el = e.target; if (el.type === 'color' && el.dataset.g) { cur[team][el.dataset.g] = el.value.toLowerCase(); saveCustom(el.value); var box = modal.querySelector('.modal-content'), y = box.scrollTop; render(); box.scrollTop = y; }
     });
   }
   function open() {
