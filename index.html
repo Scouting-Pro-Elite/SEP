@@ -9728,23 +9728,39 @@ function createHeatmapStrokeController(opts) {
         const HEADER_CELL = /^(#|n[°º.]|jugador(es)?|player|name|nombre|spieler|kader|fecha( de)? nac.*|nac\.?|nacionalidad|nationality|edad|age|altura|height|pie|foot|fichado( por)?|contrato|contract.*|valor.*|market value|plantilla( actual)?|posici[oó]n|position|club|equipo|cedido.*)$/i;
         // Al copiar de Transfermarkt, el portapapeles trae links en formato [texto](url): se deja solo el texto.
         text = String(text || '').replace(/\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)/g, '$1');
-        // Formato del portapapeles de Transfermarkt (el que se copia desde la tabla de plantilla):
-        //   [dorsal \t club]  /  Nombre \t Nombre  /  Posición  /  edad \t país [/ país] \t contrato \t valor
-        // El ancla es la línea con el nombre repetido; la edad, los países y el contrato salen de las líneas de datos.
+        // Formato del portapapeles de Transfermarkt (el que se copia desde la tabla de plantilla). Cada jugador son filas seguidas:
+        //   [dorsal \t club]  /  Nombre (\t Nombre)  /  Posición  /  edad \t país [/ país] \t contrato \t valor
+        // Se reconoce por la ESTRUCTURA de filas: una fila de una sola celda con letras (la posición) seguida de la fila de datos que
+        // empieza con la edad; la fila de arriba es el nombre. También sirve de ancla la fila con el nombre repetido.
         function parseTMClipboard(t) {
-            const L = t.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-            const isDorsal = l => /^(\d{1,3}|-|#)(\t|$)/.test(l);
-            const anchors = [];
-            L.forEach((l, i) => { const c = l.split('\t').map(x => x.trim()).filter(Boolean); if (c.length === 2 && norm(c[0]) === norm(c[1]) && /[A-Za-zÀ-ÿ]{2}/.test(c[0])) anchors.push(i); });
+            const cellsOf = l => l.split('\t').map(x => x.trim()).filter(Boolean);
+            // Se descartan las filas del encabezado de la tabla (#, Jugadores, Edad, Nac., Contrato, Valor de mercado).
+            const L = t.split(/\r?\n/).map(l => l.trim()).filter(l => l && !cellsOf(l).every(c => HEADER_CELL.test(c)));
+            const DATE = /\d{1,2}[\/.]\d{1,2}[\/.]\d{4}/;
+            // Fila de dorsal: "35 \t Club", "40", "-" ... (nunca una fila de datos: esas traen fecha o valor en €)
+            const isDorsal = l => /^(\d{1,3}|-|#)(\t|$)/.test(l) && cellsOf(l).length <= 2 && !/€/.test(l) && !DATE.test(l);
+            const isPosLine = l => l.indexOf('\t') < 0 && /[A-Za-zÀ-ÿ]{3}/.test(l) && !/\d/.test(l) && l.length <= 40;
+            const isDataStart = l => /^\d{1,2}(\t|$)/.test(l);
+            const set = {};
+            L.forEach((l, i) => {
+                const c = cellsOf(l);
+                if (c.length === 2 && norm(c[0]) === norm(c[1]) && /[A-Za-zÀ-ÿ]{2}/.test(c[0])) set[i] = 1;          // nombre repetido (texto + link)
+                if (i > 0 && isPosLine(l) && i + 1 < L.length && isDataStart(L[i + 1])) {                               // posición + fila de datos
+                    const nc = cellsOf(L[i - 1]);
+                    if (nc.length && /[A-Za-zÀ-ÿ]{2}/.test(nc[0]) && !/^\d/.test(nc[0])) set[i - 1] = 1;
+                }
+            });
+            const anchors = Object.keys(set).map(Number).sort((x, y) => x - y);
             const res = [];
             anchors.forEach((a, k) => {
                 const nextA = k + 1 < anchors.length ? anchors[k + 1] : L.length;
                 const end = (nextA < L.length && nextA - 1 > a + 1 && isDorsal(L[nextA - 1])) ? nextA - 1 : nextA;
-                const out = { dorsal: '', nombre: L[a].split('\t')[0].trim(), posicion: '', edad: '', altura: '', nacionalidad: '', contrato: '', alts: [], ambiguous: false };
+                const out = { dorsal: '', nombre: cellsOf(L[a])[0], posicion: '', edad: '', altura: '', nacionalidad: '', contrato: '', alts: [], ambiguous: false };
                 out.alts = [out.nombre];
-                if (a > 0 && isDorsal(L[a - 1])) { const d = L[a - 1].split('\t')[0].trim(); out.dorsal = /^\d/.test(d) ? d : ''; }
-                if (a + 1 < end) out.posicion = L[a + 1].trim();
-                const cells = L.slice(a + 2, end).join('\t').split('\t').map(x => x.trim()).filter(Boolean);
+                if (a > 0 && isDorsal(L[a - 1])) { const d = cellsOf(L[a - 1])[0]; out.dorsal = /^\d/.test(d) ? d : ''; }
+                let from = a + 1;
+                if (from < end && isPosLine(L[from])) { out.posicion = L[from].trim(); from++; }
+                const cells = L.slice(from, end).join('\t').split('\t').map(x => x.trim()).filter(Boolean);
                 let i = 0;
                 if (cells.length && /^\d{1,2}$/.test(cells[0])) { out.edad = cells[0]; i = 1; }
                 const nacs = [];
@@ -9757,9 +9773,12 @@ function createHeatmapStrokeController(opts) {
                 out.nacionalidad = nacs.join(' / ');
                 res.push(out);
             });
+            // Control: cada jugador trae un valor de mercado en €. Si hay más filas con valor que jugadores leídos, se avisa.
+            res.expected = L.filter(l => /€/.test(l) && DATE.test(l) || /€/.test(l) && isDataStart(l)).length;
             return res;
         }
         const tmList = parseTMClipboard(text);
+        _squadWarn = (tmList.expected && tmList.expected > tmList.length) ? ' Ojo: en el texto veo ' + tmList.expected + ' jugadores y pude leer ' + tmList.length + '. Revisá si falta alguno.' : '';
         if (tmList.length) return tmList;
         const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
         // Formato exacto del Importador de capturas: dorsal | nombre | posición | edad | altura (5 campos)
@@ -9795,6 +9814,7 @@ function createHeatmapStrokeController(opts) {
         return records.map(parseRecord).filter(Boolean);
     }
     let _squadPreview = [];
+    let _squadWarn = '';
     function importSquadPaste() {
         const msg = document.getElementById('squad-paste-msg');
         const squad = db.squads.find(s => s.id === currentEditingId);
@@ -9831,7 +9851,7 @@ function createHeatmapStrokeController(opts) {
         _squadPreview.forEach(p => squad.players.push({ dorsal: p.dorsal, nombre: p.nombre, posicion: p.posicion, edad: p.edad, altura: p.altura, nacionalidad: p.nacionalidad || '', contrato: p.contrato || '' }));
         const n = _squadPreview.length;
         saveDB(); renderSquadPlayers(); cancelSquadPreview();
-        msg.textContent = 'Se importaron ' + n + ' jugadores. Revisalos y corregí lo que haga falta.';
+        msg.textContent = 'Se importaron ' + n + ' jugadores. Revisalos y corregí lo que haga falta.' + _squadWarn;
         document.getElementById('squad-paste-text').value = '';
     }
 
