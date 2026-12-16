@@ -2373,7 +2373,8 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
                     <div class="form-group" id="field-datos-header" style="grid-column: span 2; display:none;">
                         <label style="font-size:0.95rem; color:var(--accent);"><i class="fa-solid fa-calendar-days"></i> Datos del Encuentro</label>
                     </div>
-                    <div class="form-group" id="field-competicion-group"><label>Competición</label><input type="text" name="competicion" placeholder="Ej: LaLiga"></div>
+                    <div class="form-group" id="field-competicion-group"><label>Competición</label><input type="text" name="competicion" list="competicion-options" placeholder="Ej: Serie A, Copa Italia"><datalist id="competicion-options"></datalist></div>
+                    <div class="form-group" id="field-jornada-group"><label>Fecha / Jornada / Ronda</label><input type="text" name="jornada" placeholder="Ej: Fecha 1, Octavos, Ida"></div>
                     <div class="form-group" id="field-fecha-group"><label>Fecha del Partido</label><input type="date" name="fecha"></div>
                     <div class="form-group" id="field-estadio-group"><label>Estadio</label><input type="text" name="estadio"></div>
                     <div class="form-group" id="field-resultado-group"><label>Resultado</label><input type="text" name="resultado" placeholder="Ej: 2-1"></div>
@@ -2391,6 +2392,14 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
                         Este Análisis de Partido se vincula solo con los Informes de Equipo que tengan el mismo nombre que el Equipo Local o el Equipo Visitante. No hace falta vincularlo a mano.
                     </p>
                     <div id="link-team-auto-list" style="display:flex; flex-direction:column; gap:0.5rem;"></div>
+                </div>
+
+                <div class="card" id="match-compare-card" style="display:none;">
+                    <label><i class="fa-solid fa-scale-balanced"></i> Esperado vs. este partido</label>
+                    <p style="color:var(--text-muted); font-size:0.8rem; margin-bottom:0.8rem;">
+                        Lo que tenés en el Informe de Equipo, al lado de lo que anotaste en este partido, para ver rápido si salió a jugarlo distinto. La formación se compara por equipo; el resto sale del Análisis Colectivo de este partido.
+                    </p>
+                    <div id="match-compare-body"></div>
                 </div>
 
                 <div class="card" id="match-observed-players-card" style="display:none;">
@@ -8434,6 +8443,8 @@ function createHeatmapStrokeController(opts) {
         // Informe de Equipo (perfil permanente del equipo). Se oculta solo en este último.
         const fieldCompeticionGroup = document.getElementById('field-competicion-group');
         if(fieldCompeticionGroup) fieldCompeticionGroup.style.display = isMatchKind ? '' : 'none';
+        const fieldJornadaGroup = document.getElementById('field-jornada-group');
+        if(fieldJornadaGroup) fieldJornadaGroup.style.display = isMatchKind ? '' : 'none';
 
         // Reestructuración de "Información General del Partido": encabezados de sección y
         // formaciones de Local/Visitante solo aplican a Análisis de Partido. El "Equipo Observado"
@@ -8540,6 +8551,7 @@ function createHeatmapStrokeController(opts) {
         report.general.equipo = fd.get('equipo');
         report.general.rival = fd.get('rival');
         report.general.competicion = fd.get('competicion');
+        report.general.jornada = fd.get('jornada');
         report.general.fecha = fd.get('fecha');
         report.general.estadio = fd.get('estadio');
         report.general.resultado = fd.get('resultado');
@@ -8842,13 +8854,117 @@ function createHeatmapStrokeController(opts) {
         return db.teams.filter(t => t.kind !== 'match' && normName(t.general.equipo) === n);
     }
 
+    // === CARPETAS POR COMPETENCIA + COMPARADOR "ESPERADO VS. ESTE PARTIDO" ===
+    const _cNorm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+
+    // Sugerencias de competición (las que ya usaste), para escribirlas siempre igual y que se agrupen en la misma carpeta.
+    function fillCompetitionOptions() {
+        const dl = document.getElementById('competicion-options'); if (!dl) return;
+        const seen = {};
+        db.teams.forEach(t => { if (t.kind === 'match' && t.general && t.general.competicion) { const k = _cNorm(t.general.competicion); if (k && !seen[k]) seen[k] = t.general.competicion.trim(); } });
+        dl.innerHTML = Object.keys(seen).sort().map(k => '<option value="' + escapeHtml(seen[k]) + '"></option>').join('');
+    }
+    const _jornadaNum = j => { const m = String(j || '').match(/\d+/); return m ? +m[0] : null; };
+    function _fmtMatchDate(f) { if (!f) return ''; const d = new Date(f + 'T00:00:00'); return isNaN(d) ? f : d.toLocaleDateString('es-AR'); }
+    // Dentro de una carpeta: por número de fecha/jornada si los dos lo tienen; si no, por fecha del partido.
+    function _sortMatchesInFolder(a, b) {
+        const ja = _jornadaNum(a.general.jornada), jb = _jornadaNum(b.general.jornada);
+        if (ja !== null && jb !== null && ja !== jb) return ja - jb;
+        const fa = a.general.fecha || '', fb = b.general.fecha || '';
+        if (fa !== fb) { if (!fa) return 1; if (!fb) return -1; return fa < fb ? -1 : 1; }
+        return String(a.dateCreated || '') < String(b.dateCreated || '') ? -1 : 1;
+    }
+    function groupMatchesByCompetition(matches) {
+        const map = {}, order = [];
+        matches.forEach(m => {
+            const name = ((m.general && m.general.competicion) || '').trim(), k = name ? _cNorm(name) : '';
+            if (!map[k]) { map[k] = { key: k, name: name || 'Sin competición', matches: [] }; order.push(k); }
+            map[k].matches.push(m);
+        });
+        const groups = order.map(k => map[k]);
+        groups.forEach(g => g.matches.sort(_sortMatchesInFolder));
+        const latest = g => g.matches.reduce((acc, m) => { const f = m.general.fecha || ''; return f > acc ? f : acc; }, '');
+        groups.sort((a, b) => { if (!a.key) return 1; if (!b.key) return -1; const la = latest(a), lb = latest(b); if (la !== lb) return la < lb ? 1 : -1; return a.name.localeCompare(b.name, 'es'); });
+        return groups;
+    }
+    function renderMatchFoldersHtml(matches, cardFn) {
+        return groupMatchesByCompetition(matches).map(g => `
+            <details class="comp-folder" open style="border:1px solid var(--border); border-radius:var(--radius); padding:0.5rem 0.7rem; background:var(--bg-app);">
+                <summary style="cursor:pointer; font-weight:700; font-size:0.9rem;"><i class="fa-solid fa-folder-open" style="color:var(--accent);"></i> ${escapeHtml(g.name)} <span style="color:var(--text-muted); font-weight:400;">· ${g.matches.length} partido${g.matches.length === 1 ? '' : 's'}</span></summary>
+                <div style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.6rem;">${g.matches.map(cardFn).join('')}</div>
+            </details>`).join('');
+    }
+    function matchMetaLine(m) {
+        const g = m.general || {};
+        const bits = [g.jornada ? escapeHtml(g.jornada) : '', _fmtMatchDate(g.fecha) || 'Sin fecha', g.resultado ? 'Resultado ' + escapeHtml(g.resultado) : ''].filter(Boolean);
+        return '<i class="fa-regular fa-calendar"></i> ' + bits.join(' &nbsp;·&nbsp; ');
+    }
+
+    // --- Comparador: informe de equipo (lo esperado) al lado de lo anotado en el partido ---
+    const COMPARE_ROWS = [
+        ['presion', 'Presión'], ['salida', 'Salida desde atrás'], ['bloque', 'Bloque defensivo'],
+        ['transiciones_ofensivas', 'Transiciones ofensivas'], ['transiciones_defensivas', 'Transiciones defensivas'],
+        ['balon_parado_favor', 'Balón parado a favor'], ['balon_parado_contra', 'Balón parado en contra'],
+        ['fortalezas', 'Fortalezas'], ['debilidades', 'Debilidades'], ['observaciones', 'Observaciones generales']
+    ];
+    function _cmpBaseFor(match, side, reports) {
+        if (!reports.length) return null;
+        const saved = match.compareBase && match.compareBase[side];
+        return reports.find(r => r.id === saved) || reports.slice().sort((a, b) => String(b.dateCreated || '').localeCompare(String(a.dateCreated || '')))[0];
+    }
+    function setCompareBase(side, id) {
+        const match = db.teams.find(t => t.id === currentEditingId); if (!match) return;
+        if (!match.compareBase) match.compareBase = {};
+        match.compareBase[side] = id; saveDB(); renderMatchCompare(match);
+    }
+    function renderMatchCompare(match) {
+        const card = document.getElementById('match-compare-card'), body = document.getElementById('match-compare-body');
+        if (!card || !body) return;
+        if (!match || match.kind !== 'match') { card.style.display = 'none'; return; }
+        const g = match.general || {}, col = match.collective || {};
+        const sides = [
+            { key: 'local', tag: 'Equipo Local', name: g.equipo, form: g.formacion_local },
+            { key: 'visitante', tag: 'Equipo Visitante', name: g.rival, form: g.formacion_visitante }
+        ];
+        const cell = v => v && String(v).trim() ? '<div style="white-space:pre-wrap;">' + escapeHtml(String(v).trim()) + '</div>' : '<span style="color:var(--text-muted);">—</span>';
+        const badge = (txt, color) => '<span style="font-size:0.7rem; font-weight:700; padding:0.1rem 0.45rem; border-radius:999px; border:1px solid ' + color + '; color:' + color + '; margin-left:0.4rem;">' + txt + '</span>';
+        let html = '', any = false;
+        sides.forEach(s => {
+            const reports = teamReportsMatchingName(s.name);
+            if (!reports.length) return;
+            any = true;
+            const base = _cmpBaseFor(match, s.key, reports), bg = base.general || {}, bc = base.collective || {};
+            const rows = [];
+            const baseForm = (bg.sistema_tactico || (base.tactical && base.tactical.formacion) || '').trim(), matchForm = (s.form || '').trim();
+            let fb = '';
+            if (baseForm && matchForm) {
+                const variants = (typeof splitTags === 'function' ? splitTags(baseForm) : [baseForm]).map(v => v.replace(/\s+/g, '').toLowerCase());
+                fb = variants.indexOf(matchForm.replace(/\s+/g, '').toLowerCase()) >= 0 ? badge('Igual', 'var(--success)') : badge('Distinta', 'orange');
+            }
+            rows.push(['Formación' + fb, baseForm, matchForm]);
+            rows.push(['Estilo de juego', bg.estilo_juego, g.estilo_juego]);
+            COMPARE_ROWS.forEach(r => rows.push([r[1], bc[r[0]], col[r[0]]]));
+            const shown = rows.filter(r => (r[1] && String(r[1]).trim()) || (r[2] && String(r[2]).trim()));
+            const sel = reports.length > 1
+                ? '<select onchange="setCompareBase(\'' + s.key + '\', this.value)" style="margin-left:0.5rem; max-width:260px;">' + reports.map(r => '<option value="' + escapeHtml(r.id) + '"' + (r.id === base.id ? ' selected' : '') + '>' + escapeHtml(teamReportTitle(r)) + (r.dateCreated ? ' · ' + new Date(r.dateCreated).toLocaleDateString('es-AR') : '') + '</option>').join('') + '</select>' : '';
+            html += '<div style="margin-bottom:1.2rem;"><div style="font-weight:700; margin-bottom:0.5rem;"><span style="color:var(--accent);">[' + s.tag + ']</span> ' + escapeHtml(s.name) + sel + '</div>' +
+                (shown.length ? '<div style="display:grid; grid-template-columns:minmax(110px,0.8fr) 1fr 1fr; gap:0.4rem 0.8rem; font-size:0.85rem; align-items:start;">' +
+                    '<div></div><div style="font-size:0.72rem; color:var(--text-muted); text-transform:uppercase; font-weight:700;">Esperado (Informe de Equipo)</div><div style="font-size:0.72rem; color:var(--text-muted); text-transform:uppercase; font-weight:700;">En este partido</div>' +
+                    shown.map(r => '<div style="color:var(--text-muted); font-weight:600;">' + r[0] + '</div>' + cell(r[1]) + cell(r[2])).join('') + '</div>'
+                    : '<p style="color:var(--text-muted); font-size:0.85rem;">Todavía no hay datos cargados para comparar.</p>') + '</div>';
+        });
+        card.style.display = any ? '' : 'none';
+        body.innerHTML = html;
+    }
+
     // Muestra, dentro de un Análisis de Partido, los Informes de Equipo detectados
     // automáticamente por coincidir el nombre con "Equipo Local" o "Equipo Visitante".
     function renderAutoLinkedTeamsForMatch(report) {
         const card = document.getElementById('link-team-report-card');
         const wrap = document.getElementById('link-team-auto-list');
         if(!card || !wrap) return;
-        if(report.kind !== 'match') { card.style.display = 'none'; return; }
+        if(report.kind !== 'match') { card.style.display = 'none'; renderMatchCompare(null); return; }
+        fillCompetitionOptions();
 
         const candidates = [
             { label: report.general.equipo, tag: 'Equipo Local' },
@@ -8867,6 +8983,7 @@ function createHeatmapStrokeController(opts) {
         });
         card.style.display = '';
         wrap.innerHTML = html || '<p style="color:var(--text-muted); font-size:0.85rem;">Todavía no hay Informes de Equipo con ese nombre. En cuanto cargues uno con el mismo nombre de equipo, se van a vincular solos.</p>';
+        renderMatchCompare(report);
     }
 
     // Muestra, dentro de un Informe de Equipo, todos los Análisis de Partido donde este
@@ -8883,7 +9000,7 @@ function createHeatmapStrokeController(opts) {
         if(linkedMatches.length === 0) { card.style.display = 'none'; return; }
 
         card.style.display = '';
-        list.innerHTML = linkedMatches.map(m => {
+        list.innerHTML = renderMatchFoldersHtml(linkedMatches, m => {
             const observed = m.observedPlayers || [];
             const nombres = observed.map(op => {
                 const p = (db.players || []).find(pl => pl.id === op.playerId);
@@ -8892,11 +9009,11 @@ function createHeatmapStrokeController(opts) {
             return `
             <div class="report-card" style="margin-bottom:0; cursor:pointer;" onclick="openTeamEditor('${m.id}')">
                 <div class="rc-title"><i class="fa-solid fa-stopwatch"></i> ${escapeHtml(teamReportTitle(m))}</div>
-                <div class="rc-subtitle"><i class="fa-regular fa-calendar"></i> ${m.general.fecha || 'Sin fecha'} &nbsp;·&nbsp; <i class="fa-solid fa-trophy"></i> ${m.general.competicion || 'Sin competición'}</div>
-                <div class="rc-subtitle"><i class="fa-solid fa-users"></i> ${observed.length} jugador${observed.length === 1 ? '' : 'es'} analizado${observed.length === 1 ? '' : 's'}${nombres.length ? ': ' + nombres.join(', ') : ''}</div>
+                <div class="rc-subtitle">${matchMetaLine(m)}</div>
+                <div class="rc-subtitle"><i class="fa-solid fa-users"></i> ${observed.length} jugador${observed.length === 1 ? '' : 'es'} analizado${observed.length === 1 ? '' : 's'}${nombres.length ? ': ' + escapeHtml(nombres.join(', ')) : ''}</div>
             </div>
         `;
-        }).join('');
+        });
     }
 
     // Muestra, dentro de un Informe de Equipo, todos los perfiles de jugadores vinculados a él.
@@ -9560,12 +9677,12 @@ function createHeatmapStrokeController(opts) {
 
         matchesWrap.innerHTML = relatedMatches.length === 0 ? '' : `
             <h4 style="margin:0.8rem 0 0.4rem; font-size:0.85rem; color:var(--text-muted); text-transform:uppercase;"><i class="fa-solid fa-stopwatch"></i> Partidos Analizados</h4>
-            ${relatedMatches.map(m => `
-                <div class="report-card" style="margin-bottom:0.5rem; cursor:pointer;" onclick="openTeamEditor('${m.id}')">
+            <div style="display:flex; flex-direction:column; gap:0.6rem;">${renderMatchFoldersHtml(relatedMatches, m => `
+                <div class="report-card" style="margin-bottom:0; cursor:pointer;" onclick="openTeamEditor('${m.id}')">
                     <div class="rc-title"><i class="fa-solid fa-stopwatch"></i> ${escapeHtml(teamReportTitle(m))}</div>
-                    <div class="rc-subtitle"><i class="fa-regular fa-calendar"></i> ${escapeHtml(m.general.fecha) || 'Sin fecha'}</div>
+                    <div class="rc-subtitle">${matchMetaLine(m)}</div>
                 </div>
-            `).join('')}`;
+            `)}</div>`;
 
         // Historial combinado: entradas de historial guardadas en cada Informe de Equipo relacionado.
         const historyEntries = [];
