@@ -2220,6 +2220,13 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
             </div>
 
             <div class="card">
+                <label><i class="fa-solid fa-user-tie"></i> Técnicos</label>
+                <p style="color:var(--text-muted); font-size:0.8rem; margin-bottom:0.8rem;">Cargá el técnico actual y, si hubo varios, sumalos con su período. En un Análisis de Partido lo copiás con un toque.</p>
+                <div id="squad-coaches-list"></div>
+                <button type="button" class="btn" onclick="addSquadCoach()"><i class="fa-solid fa-plus"></i> Agregar técnico</button>
+            </div>
+
+            <div class="card">
                 <h3 style="margin-bottom: 1rem;"><i class="fa-solid fa-list"></i> Jugadores de la Plantilla</h3>
                 <div class="squad-player-row" style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; font-weight:600;">
                     <span>Dorsal</span><span>Nombre</span><span>Posición</span><span>Edad</span><span>Altura</span><span>Nacionalidad</span><span>Contrato</span><span></span>
@@ -2361,6 +2368,7 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
                     </div>
                     <div class="form-group" id="field-equipo-group"><label id="label-equipo">Equipo Observado</label><input type="text" name="equipo" placeholder="Ej: Real Madrid"></div>
                     <div class="form-group" id="field-formacion-local-group" style="display:none;"><label>Formación del Equipo Local</label><input type="text" name="formacion_local" placeholder="Ej: 4-3-3"></div>
+                    <div class="form-group" id="field-tecnico-local-group" style="display:none;"><label>Técnico del Equipo Local</label><div style="display:flex; gap:0.4rem;"><input type="text" name="tecnico_local" list="tecnicos-local-options" placeholder="Ej: Maurizio Sarri" style="flex:1;"><datalist id="tecnicos-local-options"></datalist><button type="button" class="btn" onclick="copyCoachFromSquad('local')" title="Copiar el técnico de la plantilla guardada"><i class="fa-solid fa-copy"></i> Copiar</button></div></div>
 
                     <!-- 3. Equipo Visitante -->
                     <div class="form-group" id="field-visitante-header" style="grid-column: span 2; display:none;">
@@ -2368,6 +2376,7 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
                     </div>
                     <div class="form-group" id="field-rival-group"><label>Nombre del Equipo Visitante</label><input type="text" name="rival" placeholder="Ej: Barcelona"></div>
                     <div class="form-group" id="field-formacion-visitante-group" style="display:none;"><label>Formación del Equipo Visitante</label><input type="text" name="formacion_visitante" placeholder="Ej: 4-4-2"></div>
+                    <div class="form-group" id="field-tecnico-visitante-group" style="display:none;"><label>Técnico del Equipo Visitante</label><div style="display:flex; gap:0.4rem;"><input type="text" name="tecnico_visitante" list="tecnicos-visitante-options" placeholder="Ej: Gian Piero Gasperini" style="flex:1;"><datalist id="tecnicos-visitante-options"></datalist><button type="button" class="btn" onclick="copyCoachFromSquad('visitante')" title="Copiar el técnico de la plantilla guardada"><i class="fa-solid fa-copy"></i> Copiar</button></div></div>
 
                     <!-- 4. Datos del encuentro -->
                     <div class="form-group" id="field-datos-header" style="grid-column: span 2; display:none;">
@@ -2470,7 +2479,8 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
                 <div class="card" id="squad-load-card" style="display: flex; gap: 0.8rem; align-items: flex-end; flex-wrap: wrap;">
                     <div style="flex: 2; min-width: 200px;">
                         <label><i class="fa-solid fa-users-rectangle"></i> Cargar Plantilla Guardada</label>
-                        <select id="squad-load-selector"></select>
+                        <select id="squad-load-selector" style="display:none;"></select>
+                        <button type="button" id="squad-pick-btn" class="btn" onclick="toggleSquadPicker()" style="width:100%; display:flex; align-items:center; gap:0.4rem; text-align:left;"></button>
                     </div>
                     <div style="flex: 1; min-width: 140px;">
                         <label>Color de fichas</label>
@@ -2484,6 +2494,7 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
                         </select>
                     </div>
                     <button type="button" class="btn btn-primary" onclick="loadSquadToBoard()"><i class="fa-solid fa-copy"></i> Copiar Equipo a la Pizarra</button>
+                    <div id="squad-pick-panel" style="display:none; flex-basis:100%; border-top:1px solid var(--border); padding-top:0.7rem;"></div>
                 </div>
 
                 <!-- FIX (Prompt 6 — fullscreen profesional 2D/3D): toggleFullscreenPitch('pitch')
@@ -8465,6 +8476,7 @@ function createHeatmapStrokeController(opts) {
         if(fieldFormacionLocalGroup) fieldFormacionLocalGroup.style.display = isMatchKind ? '' : 'none';
         const fieldFormacionVisitanteGroup = document.getElementById('field-formacion-visitante-group');
         if(fieldFormacionVisitanteGroup) fieldFormacionVisitanteGroup.style.display = isMatchKind ? '' : 'none';
+        ['local', 'visitante'].forEach(sd => { const g = document.getElementById('field-tecnico-' + sd + '-group'); if(g) g.style.display = isMatchKind ? '' : 'none'; });
         const fieldSistemaTacticoGroup = document.getElementById('field-sistema-tactico-group');
         if(fieldSistemaTacticoGroup) fieldSistemaTacticoGroup.style.display = isMatchKind ? 'none' : '';
         const fieldEstiloJuegoGroup = document.getElementById('field-estilo-juego-group');
@@ -8584,6 +8596,8 @@ function createHeatmapStrokeController(opts) {
         if(report.kind === 'match') {
             report.general.formacion_local = fd.get('formacion_local');
             report.general.formacion_visitante = fd.get('formacion_visitante');
+            report.general.tecnico_local = fd.get('tecnico_local');
+            report.general.tecnico_visitante = fd.get('tecnico_visitante');
             report.general.sistema_tactico = [report.general.formacion_local, report.general.formacion_visitante]
                 .map(v => (v || '').trim()).filter(Boolean).join(', ');
 
@@ -8957,6 +8971,110 @@ function createHeatmapStrokeController(opts) {
         body.innerHTML = html;
     }
 
+    // === TÉCNICOS DE UNA PLANTILLA (puede haber varios a lo largo del tiempo) ===
+    function squadCurrentCoach(squad) {
+        const list = (squad && squad.tecnicos) || [];
+        return list.find(c => c.actual && c.nombre) || list.slice().reverse().find(c => c.nombre) || null;
+    }
+    function renderSquadCoaches(squad) {
+        const box = document.getElementById('squad-coaches-list'); if (!box) return;
+        if (!squad) { box.innerHTML = ''; return; }
+        if (!Array.isArray(squad.tecnicos)) squad.tecnicos = [];
+        box.innerHTML = squad.tecnicos.length ? squad.tecnicos.map((c, i) => `
+            <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; margin-bottom:0.5rem;">
+                <input type="text" value="${escapeHtml(c.nombre)}" placeholder="Nombre del técnico" style="flex:2; min-width:180px;" oninput="updateSquadCoachField(${i}, 'nombre', this.value)">
+                <input type="text" value="${escapeHtml(c.periodo)}" placeholder="Período (ej: Jul 2024 - Dic 2025)" style="flex:2; min-width:160px;" oninput="updateSquadCoachField(${i}, 'periodo', this.value)">
+                <button type="button" class="btn ${c.actual ? 'btn-primary' : ''}" onclick="setSquadCoachCurrent(${i})" title="Marcar como técnico actual"><i class="fa-solid ${c.actual ? 'fa-circle-check' : 'fa-circle'}"></i> Actual</button>
+                <button type="button" class="btn btn-danger" onclick="removeSquadCoach(${i})" title="Quitar"><i class="fa-solid fa-trash"></i></button>
+            </div>`).join('') : '<p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:0.6rem;">Todavía no cargaste ningún técnico.</p>';
+    }
+    function _curSquad() { return db.squads.find(s => s.id === currentEditingId); }
+    function addSquadCoach() {
+        const squad = _curSquad(); if (!squad) return;
+        if (!Array.isArray(squad.tecnicos)) squad.tecnicos = [];
+        // El nuevo pasa a ser el actual; el anterior queda en la lista como técnico previo.
+        squad.tecnicos.forEach(c => { c.actual = false; });
+        squad.tecnicos.push({ nombre: '', periodo: '', actual: true });
+        saveDB(); renderSquadCoaches(squad);
+        const inputs = document.querySelectorAll('#squad-coaches-list input[type="text"]');
+        if (inputs.length >= 2) inputs[inputs.length - 2].focus();
+    }
+    function updateSquadCoachField(i, k, v) {
+        const squad = _curSquad(); if (!squad || !squad.tecnicos[i]) return;
+        squad.tecnicos[i][k] = v; saveDB();
+    }
+    function setSquadCoachCurrent(i) {
+        const squad = _curSquad(); if (!squad || !squad.tecnicos[i]) return;
+        squad.tecnicos.forEach((c, k) => { c.actual = (k === i); });
+        saveDB(); renderSquadCoaches(squad);
+    }
+    function removeSquadCoach(i) {
+        const squad = _curSquad(); if (!squad || !squad.tecnicos[i]) return;
+        squad.tecnicos.splice(i, 1);
+        if (squad.tecnicos.length && !squad.tecnicos.some(c => c.actual)) squad.tecnicos[squad.tecnicos.length - 1].actual = true;
+        saveDB(); renderSquadCoaches(squad);
+    }
+
+    // === TÉCNICO EN EL ANÁLISIS DE PARTIDO: se copia desde la plantilla guardada del mismo equipo ===
+    function squadsForTeamName(name) {
+        const n = _cNorm(name); if (!n) return [];
+        return (db.squads || []).filter(s => { const sn = _cNorm(s.nombre); return sn && (sn === n || (n.length >= 4 && sn.includes(n)) || (sn.length >= 4 && n.includes(sn))); });
+    }
+    function fillCoachOptions() {
+        [['local', 'equipo'], ['visitante', 'rival']].forEach(pair => {
+            const dl = document.getElementById('tecnicos-' + pair[0] + '-options'), form = document.getElementById('form-team');
+            if (!dl || !form || !form.elements[pair[1]]) return;
+            const names = [];
+            squadsForTeamName(form.elements[pair[1]].value).forEach(s => {
+                const cur = squadCurrentCoach(s);
+                (s.tecnicos || []).slice().sort((a, b) => (b === cur) - (a === cur)).forEach(c => { if (c.nombre && names.indexOf(c.nombre) < 0) names.push(c.nombre); });
+            });
+            dl.innerHTML = names.map(n => '<option value="' + escapeHtml(n) + '"></option>').join('');
+        });
+    }
+    function copyCoachFromSquad(side) {
+        const form = document.getElementById('form-team'); if (!form) return;
+        const teamName = form.elements[side === 'local' ? 'equipo' : 'rival'].value;
+        let coach = '';
+        squadsForTeamName(teamName).forEach(s => { if (!coach) { const c = squadCurrentCoach(s); if (c) coach = c.nombre; } });
+        if (!coach) { alert('No encontré una plantilla guardada de "' + (teamName || 'ese equipo') + '" con técnico cargado. Cargalo en Equipos Guardados y vas a poder copiarlo desde acá.'); return; }
+        const inp = form.elements['tecnico_' + side];
+        inp.value = coach; inp.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    // === ELEGIR PLANTILLA EN LA PIZARRA: buscador + lista + vista previa de jugadores ===
+    let _sqPick = { open: false, q: '' };
+    function toggleSquadPicker() { _sqPick.open = !_sqPick.open; _sqPick.q = ''; renderSquadPicker(); if (_sqPick.open) { const i = document.getElementById('squad-pick-q'); if (i) i.focus(); } }
+    function pickSquadForBoard(id) {
+        const sel = document.getElementById('squad-load-selector'); if (sel) sel.value = id;
+        _sqPick.open = false; renderSquadPicker();
+    }
+    function renderSquadPicker() {
+        const btn = document.getElementById('squad-pick-btn'), panel = document.getElementById('squad-pick-panel'), sel = document.getElementById('squad-load-selector');
+        if (!btn || !panel || !sel) return;
+        const cur = (db.squads || []).find(s => s.id === sel.value) || null;
+        btn.innerHTML = cur
+            ? '<i class="fa-solid fa-users-rectangle"></i> <b>' + escapeHtml(cur.nombre || 'Plantilla sin nombre') + '</b> <span style="color:var(--text-muted);">· ' + cur.players.length + ' jug.</span> <i class="fa-solid fa-chevron-down" style="margin-left:auto;"></i>'
+            : '<i class="fa-solid fa-users-rectangle"></i> Elegir plantilla… <i class="fa-solid fa-chevron-down" style="margin-left:auto;"></i>';
+        if (_sqPick.open) {
+            const q = _cNorm(_sqPick.q);
+            const list = (db.squads || []).filter(s => !q || _cNorm((s.nombre || '') + ' ' + ((s.tecnicos || []).map(c => c.nombre).join(' '))).includes(q))
+                .slice().sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es'));
+            panel.style.display = '';
+            panel.innerHTML = '<input type="text" id="squad-pick-q" placeholder="Buscar plantilla o técnico..." value="' + escapeHtml(_sqPick.q) + '" autocomplete="off" style="width:100%; margin-bottom:0.6rem;" oninput="_sqPick.q=this.value; renderSquadPicker(); (function(){var i=document.getElementById(\'squad-pick-q\'); if(i){i.focus(); i.setSelectionRange(i.value.length,i.value.length);}})();">' +
+                (list.length ? '<div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:0.5rem; max-height:260px; overflow-y:auto;">' + list.map(s => {
+                    const c = squadCurrentCoach(s);
+                    return '<button type="button" class="prj-cand' + (cur && cur.id === s.id ? ' added' : '') + '" onclick="pickSquadForBoard(\'' + s.id + '\')"><span class="prj-cand-main"><b>' + escapeHtml(s.nombre || 'Plantilla sin nombre') + '</b><small>' + s.players.length + ' jugadores' + (c ? ' · DT ' + escapeHtml(c.nombre) : '') + '</small></span></button>';
+                }).join('') + '</div>' : '<div class="prj-empty">No hay plantillas que coincidan.</div>');
+        } else if (cur) {
+            const c = squadCurrentCoach(cur);
+            panel.style.display = '';
+            panel.innerHTML = '<div style="font-size:0.85rem; margin-bottom:0.4rem;">' + (c ? '<i class="fa-solid fa-user-tie"></i> DT: <b>' + escapeHtml(c.nombre) + '</b> &nbsp;·&nbsp; ' : '') + '<span style="color:var(--text-muted);">Jugadores de esta plantilla:</span></div>' +
+                '<div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:0.2rem 0.8rem; max-height:190px; overflow-y:auto; font-size:0.82rem;">' +
+                (cur.players.length ? cur.players.map(p => '<div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><span style="display:inline-block; min-width:1.6rem; color:var(--accent); font-weight:700;">' + escapeHtml(p.dorsal || '-') + '</span>' + escapeHtml(p.nombre || 'Sin nombre') + (p.posicion ? ' <span style="color:var(--text-muted);">· ' + escapeHtml(p.posicion) + '</span>' : '') + '</div>').join('') : '<span style="color:var(--text-muted);">Esta plantilla no tiene jugadores.</span>') + '</div>';
+        } else { panel.style.display = 'none'; panel.innerHTML = ''; }
+    }
+
     // Muestra, dentro de un Análisis de Partido, los Informes de Equipo detectados
     // automáticamente por coincidir el nombre con "Equipo Local" o "Equipo Visitante".
     function renderAutoLinkedTeamsForMatch(report) {
@@ -8965,6 +9083,7 @@ function createHeatmapStrokeController(opts) {
         if(!card || !wrap) return;
         if(report.kind !== 'match') { card.style.display = 'none'; renderMatchCompare(null); return; }
         fillCompetitionOptions();
+        fillCoachOptions();
 
         const candidates = [
             { label: report.general.equipo, tag: 'Equipo Local' },
@@ -9612,6 +9731,7 @@ function createHeatmapStrokeController(opts) {
             id: 'sq_' + Date.now(),
             dateCreated: new Date().toISOString(),
             nombre: '',
+            tecnicos: [],
             players: []
         };
         db.squads.push(newSquad);
@@ -9628,6 +9748,7 @@ function createHeatmapStrokeController(opts) {
         document.getElementById('squad-name-input').value = squad.nombre || '';
         document.getElementById('squad-editor-title').innerText = squad.nombre ? `Plantilla: ${squad.nombre}` : 'Nueva Plantilla';
         renderSquadPlayers();
+        renderSquadCoaches(squad);
         renderSquadRelatedData(squad);
         navigate('squad-editor');
     }
@@ -10095,7 +10216,7 @@ function createHeatmapStrokeController(opts) {
                 <div class="report-card">
                     <div onclick="openSquadEditor('${s.id}')">
                         <div class="rc-title">${title}</div>
-                        <div class="rc-subtitle"><i class="fa-solid fa-person"></i> ${s.players.length} jugador(es)</div>
+                        <div class="rc-subtitle"><i class="fa-solid fa-person"></i> ${s.players.length} jugador(es)${squadCurrentCoach(s) ? ' &nbsp;·&nbsp; <i class="fa-solid fa-user-tie"></i> ' + escapeHtml(squadCurrentCoach(s).nombre) : ''}</div>
                     </div>
                     <div class="rc-actions">
                         <button type="button" class="btn" onclick="openSquadEditor('${s.id}')"><i class="fa-solid fa-pen"></i> Abrir</button>
@@ -11554,7 +11675,7 @@ function createHeatmapStrokeController(opts) {
     const DEFAULT_LAYERS_VISIBILITY = {
         ownTeam: true, rivalTeam: true, ball: true, arrows: true,
         freehand: true, lines: true, cones: true, corridors: true,
-        pressureLines: true, zones: true, texts: true
+        pressureLines: true, zones: true, texts: true, names3d: true
     };
 
     // Metadatos para construir el panel de Capas (ícono + etiqueta visible al usuario).
@@ -11570,6 +11691,7 @@ function createHeatmapStrokeController(opts) {
         { key: 'pressureLines',label: 'Líneas de presión',     icon: 'fa-solid fa-compress' },
         { key: 'zones',        label: 'Zonas tácticas',        icon: 'fa-solid fa-table-cells' },
         { key: 'texts',        label: 'Textos y anotaciones',  icon: 'fa-solid fa-font' },
+        { key: 'names3d',      label: 'Nombres en 3D',         icon: 'fa-solid fa-signature' },
     ];
 
     // Migración no destructiva: agrega layersVisibility (y cualquier clave nueva
@@ -11648,13 +11770,19 @@ function createHeatmapStrokeController(opts) {
         if(key === 'ownTeam' || key === 'rivalTeam') {
             const team = key === 'ownTeam' ? 'own' : 'rival';
             document.querySelectorAll('#tokens-layer .token[data-type="player"][data-team="' + team + '"]').forEach(el => { el.style.display = disp; });
+            sync3DAfterRedraw();   // el 3D dibuja las fichas por su cuenta: hay que avisarle
         } else if(key === 'cones') {
             document.querySelectorAll('#tokens-layer .token[data-type="cone"]').forEach(el => { el.style.display = disp; });
+            sync3DAfterRedraw();
         } else if(key === 'ball') {
             const ballEl = document.getElementById('ball-token-el');
             if(ballEl) ballEl.style.display = disp;
+            sync3DAfterRedraw();
+        } else if(key === 'names3d') {
+            sync3DAfterRedraw();
         } else if(key === 'corridors' || key === 'zones') {
             applyZoneOverlayLayerVisibility();
+            sync3DAfterRedraw();
         } else {
             // arrows / freehand / lines / pressureLines / texts: todos se pintan
             // en el mismo <canvas>, así que basta con volver a dibujar.
@@ -13127,6 +13255,7 @@ function createHeatmapStrokeController(opts) {
         (db.squads || []).forEach(s => {
             select.innerHTML += `<option value="${s.id}">${escapeHtml(s.nombre) || 'Plantilla sin nombre'} (${s.players.length} jug.)</option>`;
         });
+        renderSquadPicker();
     }
 
     // Copia todos los jugadores de una plantilla guardada como fichas en la pizarra activa,
@@ -19227,6 +19356,8 @@ function createHeatmapStrokeController(opts) {
             if (isMatchKind) {
                 if (fd.get('formacion_local')) writer.field(`Formación ${equipo}`, fd.get('formacion_local'));
                 if (fd.get('formacion_visitante')) writer.field(`Formación ${rival}`, fd.get('formacion_visitante'));
+                if (fd.get('tecnico_local')) writer.field(`Técnico ${equipo}`, fd.get('tecnico_local'));
+                if (fd.get('tecnico_visitante')) writer.field(`Técnico ${rival}`, fd.get('tecnico_visitante'));
                 estiloDerivado = deriveMatchStyleFromCollective({
                     presion: fd.get('presion'), salida: fd.get('salida'), bloque: fd.get('bloque'),
                     transiciones_ofensivas: fd.get('transiciones_ofensivas'), transiciones_defensivas: fd.get('transiciones_defensivas'),
@@ -21079,7 +21210,7 @@ const SP3D = (function(){
         const yaw=cone?0:Math.atan2(cam.eye[0]-w.x,cam.eye[2]-w.z);   // el muñeco mira a la cámara
         drawMesh(gl,prog,tokenMesh(t,variant),m4Multiply(m4Translate(w.x,0,w.z),m4RotateY(yaw)));
       }); // FIX (swap ancho/largo)
-      updateDynamicSlot(gl, ballSlot, (()=>{const m=newMesh(); const w=pctToWorld(getState().ball.y,getState().ball.x); pushSphereBall(m,w.x,w.z,1.6,1.6,12,16); return m;})()); // FIX (swap ancho/largo)
+      updateDynamicSlot(gl, ballSlot, (()=>{const m=newMesh(); if(getState().ballHidden) return m; const w=pctToWorld(getState().ball.y,getState().ball.x); pushSphereBall(m,w.x,w.z,1.6,1.6,12,16); return m;})()); // FIX (swap ancho/largo)
       if(ballSlot.count) drawMesh(gl,prog,ballSlot,m4Identity());
       renderTextBillboards();
       if(onAfterRender) onAfterRender();
@@ -21093,7 +21224,8 @@ const SP3D = (function(){
       // mostraba ningún número — con la ficha nueva en forma de muñeco,
       // mostrarlo justo arriba de la "cabeza" ayuda a identificar jugadores
       // igual que ya se puede en la pizarra 2D).
-      const _bt=getState().tokens, _anyHl=_bt.some(t=>t.hl&&t.type!=='cone');
+      const _bt=getState().tokens, _anyHl=_bt.some(t=>t.hl&&t.type!=='cone'), _names=[];
+      function shortSurname(n){ const w=String(n).trim().split(/\s+/); if(w.length<2) return String(n); const last=w[w.length-1]; if(w.length>=3 && /^(de|da|do|di|del|van|von|der|la|le|el|dos|das|mc|mac|ter|ten)$/i.test(w[w.length-2])) return w[w.length-2]+' '+last; return last; }
       _bt.forEach(t=>{
         if(t.type==='cone') return;
         const w=pctToWorld(t.y,t.x); const dim=_anyHl&&!t.hl;
@@ -21107,13 +21239,18 @@ const SP3D = (function(){
           const s=projectToScreen(w.x,w.z,7.7*TOKEN_SCALE);
           if(s){ const el=document.createElement('div'); el.className='sp3d-billboard-text sp3d-ord'; el.style.left=s.x+'px'; el.style.top=s.y+'px'; el.textContent=String(t.hl); layer.appendChild(el); }
         }
-        if(t.name){
+        if(t.name && (getState().layersVisibility||{}).names3d !== false){
           const s=projectToScreen(w.x,w.z,0);
           if(s){ const el=document.createElement('div');
             el.className='sp3d-billboard-text sp3d-token-name'+(t.hl?' sp3d-tn-hl':'')+(dim?' sp3d-tl-dim':'');
-            el.style.left=s.x+'px'; el.style.top=(s.y+11)+'px'; el.textContent=t.name; layer.appendChild(el); }
+            const full = t.hl || (getState().selTokId != null && getState().selTokId == t.id);   // nombre completo solo en el resaltado / seleccionado
+            el.style.left=s.x+'px'; el.style.top=(s.y+9)+'px'; el.textContent=full ? t.name : shortSurname(t.name);
+            if(full) el.style.zIndex='5';
+            _names.push({y:s.y, el:el}); }
         }
       });
+      // Los de más adelante (más abajo en pantalla) quedan arriba, así un nombre no tapa al de su compañero.
+      _names.sort(function(a,b){ return a.y-b.y; }).forEach(function(o){ layer.appendChild(o.el); });
       // Etiquetas del overlay de referencia Tercios/Carriles/18 Zonas (mismo
       // estado que ya pinta buildDrawingsMesh() más arriba para las celdas).
       const zt = getState().zoneOverlay;
@@ -21437,7 +21574,7 @@ window.SP3D_ENGINE = SP3D;
     billboardLayer.style.cssText = 'position:absolute; inset:0; pointer-events:none; display:none; z-index:3;';
     pitch.appendChild(billboardLayer);
     const billboardStyleTag = document.createElement('style');
-    billboardStyleTag.textContent = '.sp3d-billboard-text{position:absolute;transform:translate(-50%,-50%);color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.9);white-space:nowrap;}.sp3d-token-label{background:rgba(0,0,0,.45);border-radius:8px;padding:1px 5px;font-size:11px;}.sp3d-zone-label{font-size:9px;font-weight:600;opacity:0.75;text-shadow:0 1px 2px rgba(0,0,0,.95);}.sp3d-tl-hl{background:#facc15!important;color:#111!important;text-shadow:none!important;font-size:12px;font-weight:800;padding:1px 8px;box-shadow:0 2px 8px rgba(0,0,0,.55);z-index:2}.sp3d-tl-dim{opacity:.5}.sp3d-token-name{font-size:10px;font-weight:700;background:rgba(0,0,0,.55);border-radius:6px;padding:0 6px;max-width:96px;overflow:hidden;text-overflow:ellipsis;line-height:15px}.sp3d-tn-hl{background:#facc15;color:#111;text-shadow:none}.sp3d-ord{background:#facc15;color:#111;text-shadow:none;border:2px solid #111;border-radius:11px;min-width:22px;height:22px;line-height:18px;text-align:center;box-sizing:border-box;padding:0 4px;font-size:12px;font-weight:800;z-index:3}';
+    billboardStyleTag.textContent = '.sp3d-billboard-text{position:absolute;transform:translate(-50%,-50%);color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.9);white-space:nowrap;}.sp3d-token-label{background:rgba(0,0,0,.45);border-radius:8px;padding:1px 5px;font-size:11px;}.sp3d-zone-label{font-size:9px;font-weight:600;opacity:0.75;text-shadow:0 1px 2px rgba(0,0,0,.95);}.sp3d-tl-hl{background:#facc15!important;color:#111!important;text-shadow:none!important;font-size:12px;font-weight:800;padding:1px 8px;box-shadow:0 2px 8px rgba(0,0,0,.55);z-index:2}.sp3d-tl-dim{opacity:.5}.sp3d-token-name{font-size:9px;font-weight:700;background:rgba(0,0,0,.32);border-radius:5px;padding:0 4px;max-width:64px;overflow:hidden;text-overflow:ellipsis;line-height:12px;opacity:.9;pointer-events:none}.sp3d-tn-hl{background:#facc15;color:#111;text-shadow:none}.sp3d-ord{background:#facc15;color:#111;text-shadow:none;border:2px solid #111;border-radius:11px;min-width:22px;height:22px;line-height:18px;text-align:center;box-sizing:border-box;padding:0 4px;font-size:12px;font-weight:800;z-index:3}';
     document.head.appendChild(billboardStyleTag);
 
     const sp3dLookStyle = document.createElement('style');
@@ -21469,7 +21606,21 @@ window.SP3D_ENGINE = SP3D;
     sizeGrp.querySelector('#btn-3d-size-up').addEventListener('click', function () { bumpSize(1); });
     let is3D = false;
     let engine = null;
+    // Lo que está oculto en las capas de la pizarra 2D tampoco se dibuja en 3D (equipo propio/rival, conos, pelota).
     function getBoardState() {
+      const s = getBoardStateRaw();
+      const lv = s && s.layersVisibility;
+      if (!lv) return s;
+      const out = Object.assign({}, s);
+      out.tokens = (s.tokens || []).filter(function (t) {
+        if ((t.type || 'player') === 'cone') return lv.cones !== false;
+        const team = (typeof bridge.inferTokenTeam === 'function') ? bridge.inferTokenTeam(t) : 'own';
+        return team === 'rival' ? lv.rivalTeam !== false : lv.ownTeam !== false;
+      });
+      out.ballHidden = lv.ball === false;
+      return out;
+    }
+    function getBoardStateRaw() {
       // Siempre lee la pizarra activa EN ESE MOMENTO (activeBoard puede
       // cambiar si el usuario cambia de pizarra), nunca una copia.
       const b = bridge.getBoard();
