@@ -1253,7 +1253,7 @@ c.width=lw;c.height=lh;}catch(e){}};
     .history-item .hi-notes { font-size: 0.85rem; color: var(--text-muted); flex: 1; min-width: 150px; }
 
     /* ===== PLANTILLAS / EQUIPOS GUARDADOS ===== */
-    .squad-player-row { display: grid; grid-template-columns: 60px 1fr 1fr 70px 80px 44px; gap: 0.6rem; margin-bottom: 0.6rem; align-items: center; }
+    .squad-player-row { display: grid; grid-template-columns: 56px 1.4fr 1fr 58px 76px 1fr 104px 44px; gap: 0.6rem; margin-bottom: 0.6rem; align-items: center; }
     .squad-player-row input { padding: 0.55rem; }
     @media (max-width: 700px) {
         .squad-player-row { grid-template-columns: 1fr 1fr; }
@@ -1375,7 +1375,7 @@ c.width=lw;c.height=lh;}catch(e){}};
     @media (min-width: 601px) and (max-width: 1024px) {
         .grid-2, .grid-3, .grid-4 { grid-template-columns: repeat(2, 1fr); }
         .stats-grid { grid-template-columns: repeat(3, minmax(160px, 1fr)); }
-        .squad-player-row { grid-template-columns: 60px 1fr 1fr 70px 80px 44px; }
+        .squad-player-row { grid-template-columns: 56px 1.4fr 1fr 58px 76px 1fr 104px 44px; }
         .persp-grid { grid-template-columns: repeat(4, 1fr); }
         .view { padding: 1.5rem 2rem; --view-pad-x: 2rem; }
         .home-search-container { max-width: 640px; }
@@ -2222,13 +2222,15 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
             <div class="card">
                 <h3 style="margin-bottom: 1rem;"><i class="fa-solid fa-list"></i> Jugadores de la Plantilla</h3>
                 <div class="squad-player-row" style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; font-weight:600;">
-                    <span>Dorsal</span><span>Nombre</span><span>Posición</span><span>Edad</span><span>Altura</span><span></span>
+                    <span>Dorsal</span><span>Nombre</span><span>Posición</span><span>Edad</span><span>Altura</span><span>Nacionalidad</span><span>Contrato</span><span></span>
                 </div>
                 <div id="squad-players-list"></div>
                 <button type="button" class="btn" style="margin-top: 0.8rem;" onclick="addSquadPlayerRow()"><i class="fa-solid fa-plus"></i> Agregar Jugador</button>
                 <button type="button" class="btn" style="margin-top: 0.8rem;" onclick="toggleSquadPaste()"><i class="fa-solid fa-paste"></i> Pegar plantilla (Transfermarkt)</button>
+                <button type="button" class="btn" style="margin-top: 0.8rem;" onclick="toggleSquadDb()"><i class="fa-solid fa-database"></i> Agregar desde la Base de datos</button>
+                <div id="squad-db-box" style="display:none; margin-top:0.8rem;"></div>
                 <div id="squad-paste-box" style="display:none; margin-top:0.8rem;">
-                    <p style="color:var(--text-muted); font-size:0.8rem; margin-bottom:0.5rem;"><b>En la computadora:</b> abrí Transfermarkt &rarr; club &rarr; <b>Plantilla</b>, seleccioná la tabla con el mouse (o Ctrl+A), copiá (Ctrl+C), pegá acá (Ctrl+V) y tocá <b>Importar</b>. Si la pegás en partes, los jugadores se van sumando.<br><b>Desde el celular:</b> si la tabla no se copia, sacá capturas y usá <b>Importar desde capturas</b>.</p>
+                    <p style="color:var(--text-muted); font-size:0.8rem; margin-bottom:0.5rem;"><b>En la computadora:</b> abrí Transfermarkt &rarr; club &rarr; <b>Plantilla</b>, seleccioná la tabla con el mouse (o Ctrl+A), copiá (Ctrl+C), pegá acá (Ctrl+V) y tocá <b>Importar</b>. Se cargan nombre, posición, edad, altura, nacionalidad y contrato; solo te pregunta si no está seguro de algún nombre. Si la pegás en partes, los jugadores se van sumando.<br><b>Desde el celular:</b> si la tabla no se copia, sacá capturas y usá <b>Importar desde capturas</b>.</p>
                     <textarea id="squad-paste-text" rows="7" style="width:100%;" placeholder="Pegá acá la tabla copiada..."></textarea>
                     <label style="display:flex; gap:0.5rem; align-items:center; margin:0.5rem 0; font-size:0.85rem;"><input type="checkbox" id="squad-paste-replace"> Reemplazar los jugadores actuales</label>
                     <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
@@ -9591,6 +9593,8 @@ function createHeatmapStrokeController(opts) {
                 <input type="text" value="${escapeHtml(p.posicion) || ''}" placeholder="Posición" oninput="updateSquadPlayerField(${idx}, 'posicion', this.value)">
                 <input type="text" value="${escapeHtml(p.edad) || ''}" placeholder="Edad" oninput="updateSquadPlayerField(${idx}, 'edad', this.value)">
                 <input type="text" value="${escapeHtml(p.altura) || ''}" placeholder="Altura" oninput="updateSquadPlayerField(${idx}, 'altura', this.value)">
+                <input type="text" value="${escapeHtml(p.nacionalidad) || ''}" placeholder="Nacionalidad" oninput="updateSquadPlayerField(${idx}, 'nacionalidad', this.value)">
+                <input type="text" value="${escapeHtml(p.contrato) || ''}" placeholder="Contrato" oninput="updateSquadPlayerField(${idx}, 'contrato', this.value)">
                 <button type="button" class="btn btn-danger" style="min-height:40px; padding:0.4rem;" onclick="removeSquadPlayerRow(${idx})"><i class="fa-solid fa-trash"></i></button>
             `;
             container.appendChild(row);
@@ -9610,26 +9614,60 @@ function createHeatmapStrokeController(opts) {
             msg.textContent = t ? 'Texto pegado. Tocá Importar.' : 'El portapapeles está vacío.';
         } catch (e) { msg.textContent = 'No pude leer el portapapeles: mantené apretado en el recuadro y elegí Pegar.'; }
     }
+    // Países (normalizados: sin tildes, minúsculas). Sirven para reconocer la columna "Nac." de Transfermarkt
+    // y que el país NUNCA se confunda con el nombre del jugador. Español, inglés y alemán.
+    const SQUAD_COUNTRIES = ('argentina|bolivia|brasil|brazil|brasilien|chile|colombia|kolumbien|ecuador|paraguay|peru|uruguay|venezuela|mexico|mexiko|costa rica|panama|honduras|guatemala|el salvador|nicaragua|cuba|haiti|jamaica|republica dominicana|dominican republic|puerto rico|trinidad y tobago|trinidad and tobago|belice|belize|curazao|curacao|surinam|suriname|guyana|bermudas|granada|santa lucia|san cristobal y nieves|antigua y barbuda|guayana francesa|martinica|guadalupe|' +
+        'estados unidos|united states|usa|eeuu|canada|kanada|espana|spain|spanien|portugal|francia|france|frankreich|italia|italy|italien|alemania|germany|deutschland|inglaterra|england|escocia|scotland|schottland|gales|wales|irlanda|ireland|irland|irlanda del norte|northern ireland|reino unido|united kingdom|paises bajos|holanda|netherlands|niederlande|belgica|belgium|belgien|suiza|switzerland|schweiz|austria|osterreich|dinamarca|denmark|danemark|suecia|sweden|schweden|noruega|norway|norwegen|finlandia|finland|finnland|islandia|iceland|island|polonia|poland|polen|republica checa|chequia|czech republic|czechia|tschechien|eslovaquia|slovakia|slowakei|hungria|hungary|ungarn|rumania|romania|rumanien|bulgaria|bulgarien|grecia|greece|griechenland|turquia|turkey|turkiye|turkei|croacia|croatia|kroatien|serbia|serbien|eslovenia|slovenia|slowenien|bosnia y herzegovina|bosnia and herzegovina|bosnia-herzegovina|bosnia|montenegro|macedonia del norte|north macedonia|macedonia|albania|albanien|kosovo|ucrania|ukraine|rusia|russia|russland|bielorrusia|belarus|moldavia|moldova|georgia|armenia|azerbaiyan|azerbaijan|kazajistan|kazakhstan|lituania|lithuania|litauen|letonia|latvia|lettland|estonia|estland|luxemburgo|luxembourg|malta|chipre|cyprus|zypern|islas feroe|gibraltar|israel|' +
+        'marruecos|morocco|marokko|argelia|algeria|algerien|tunez|tunisia|tunesien|egipto|egypt|agypten|libia|libya|senegal|mali|costa de marfil|ivory coast|cote d\'ivoire|elfenbeinkuste|ghana|nigeria|camerun|cameroon|kamerun|guinea|guinea bisau|guinea-bisau|guinea ecuatorial|equatorial guinea|cabo verde|cape verde|gabon|congo|rd congo|dr congo|republica democratica del congo|angola|mozambique|zambia|zimbabue|zimbabwe|sudafrica|south africa|sudan|tanzania|kenia|kenya|uganda|etiopia|ethiopia|burkina faso|benin|togo|gambia|sierra leona|sierra leone|liberia|mauritania|madagascar|comoras|republica centroafricana|' +
+        'japon|japan|corea del sur|south korea|sudkorea|corea del norte|north korea|china|australia|nueva zelanda|new zealand|iran|irak|iraq|arabia saudita|saudi arabia|qatar|catar|emiratos arabes unidos|united arab emirates|jordania|siria|syria|libano|lebanon|uzbekistan|india|tailandia|thailand|vietnam|indonesia|filipinas|philippines|nueva caledonia').split('|');
+    const SQUAD_COUNTRY_SET = new Set(SQUAD_COUNTRIES);
+
     function parseSquadText(text) {
-        const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\u2019\u2018`]/g, "'").toLowerCase();
         const POS = ['defensa central','lateral izquierdo','lateral derecho','mediocentro ofensivo','mediocentro defensivo','interior izquierdo','interior derecho',
             'extremo izquierdo','extremo derecho','delantero centro','segundo delantero','mediapunta','mediocampista','centrocampista','pivote','mediocentro','portero','porteros','defensas','defensa','delantero','delanteros','mediocampistas',
             'goalkeeper','centre-back','center-back','left-back','right-back','defensive midfield','central midfield','attacking midfield','left midfield','right midfield','left winger','right winger','second striker','centre-forward','center-forward','midfielder','defender','forward','striker','winger',
             'torwart','innenverteidiger','linker verteidiger','rechter verteidiger','defensives mittelfeld','zentrales mittelfeld','offensives mittelfeld','linksaussen','rechtsaussen','haengende spitze','mittelstuermer','verteidiger','mittelfeld','stuermer'
         ].sort((a, b) => b.length - a.length);
-        const ageFrom = d => {
-            const m = d.match(/(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})/); if (!m) return '';
-            const n = new Date(), b = new Date(+m[3], +m[2] - 1, +m[1]); let a = n.getFullYear() - b.getFullYear();
+        const pad2 = n => (n < 10 ? '0' : '') + n;
+        const ageFromParts = (d, mo, y) => {
+            const n = new Date(), b = new Date(y, mo - 1, d); let a = n.getFullYear() - b.getFullYear();
             if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--; return a > 0 && a < 60 ? String(a) : '';
+        };
+        // Si TODO el texto de la celda son países ("Argentina", "Argentina Italia", "Corea del Sur"), devuelve la lista; si no, null.
+        const countryParse = x => {
+            const w = String(x).replace(/[,;\/·]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+            if (!w.length || w.length > 10) return null;
+            const res = []; let i = 0;
+            while (i < w.length) {
+                let ok = false;
+                for (let n = Math.min(4, w.length - i); n >= 1; n--) {
+                    const phrase = w.slice(i, i + n).join(' ');
+                    if (SQUAD_COUNTRY_SET.has(norm(phrase))) { res.push(phrase); i += n; ok = true; break; }
+                }
+                if (!ok) return null;
+            }
+            return res;
         };
         let GLOBAL = {};   // cuántos jugadores (filas) contienen cada texto: los clubes se repiten, los nombres no
         function parseRecord(cells) {
             let S = cells.map(c => String(c).trim()).filter(Boolean).join(' | ');
-            const out = { dorsal: '', nombre: '', posicion: '', edad: '', altura: '' };
+            const out = { dorsal: '', nombre: '', posicion: '', edad: '', altura: '', nacionalidad: '', contrato: '' };
             let m = S.match(/(\d)[,.](\d{2})\s*m\b/i); if (m) { out.altura = m[1] + ',' + m[2] + ' m'; S = S.replace(m[0], ' | '); }
-            m = S.match(/\d{1,2}[\/.]\d{1,2}[\/.]\d{4}(\s*\((\d{1,2})\))?/);
-            if (m) { out.edad = m[2] || ageFrom(m[0]); S = S.replace(m[0], ' | \u0002 | '); }
-            else { m = S.match(/\((\d{2})\)/); if (m) { out.edad = m[1]; S = S.replace(m[0], ' | '); } }
+            // Fechas: la de nacimiento (trae la edad entre paréntesis) y las de contrato / fichaje.
+            const now = new Date(), dateRe = /(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})(\s*\((\d{1,2})\))?/g, dates = [];
+            let dm; while ((dm = dateRe.exec(S))) dates.push({ txt: dm[0], idx: dm.index, d: +dm[1], mo: +dm[2], y: +dm[3], age: dm[5] || '' });
+            let birth = dates.find(x => x.age) || dates.find(x => x.y >= now.getFullYear() - 50 && x.y <= now.getFullYear() - 12) || null;
+            const others = dates.filter(x => x !== birth && x.mo >= 1 && x.mo <= 12 && x.d >= 1 && x.d <= 31);
+            // Contrato: la última fecha suelta que todavía no pasó (la de fichaje ya pasó). Si hay dos, la última.
+            const future = others.filter(x => new Date(x.y, x.mo - 1, x.d) >= new Date(now.getFullYear(), now.getMonth(), now.getDate()));
+            const ct = future.length ? future[future.length - 1] : (others.length > 1 ? others[others.length - 1] : null);
+            if (ct) out.contrato = pad2(ct.d) + '/' + pad2(ct.mo) + '/' + ct.y;
+            if (birth) out.edad = birth.age || ageFromParts(birth.d, birth.mo, birth.y);
+            dates.slice().sort((a, b) => b.idx - a.idx).forEach(x => {
+                S = S.slice(0, x.idx) + (x === birth ? ' | \u0002 | ' : ' | ') + S.slice(x.idx + x.txt.length);
+            });
+            if (!birth) { m = S.match(/\((\d{2})\)/); if (m) { out.edad = m[1]; S = S.replace(m[0], ' | '); } }
             m = S.match(/^\s*(\d{1,2}|-|#)\s*(\||\s)\s*/);
             if (m && /^\d/.test(m[1])) { out.dorsal = m[1]; S = S.slice(m[0].length); } else if (m) S = S.slice(m[0].length);
             const ns = norm(S);
@@ -9640,10 +9678,19 @@ function createHeatmapStrokeController(opts) {
             }
             if (best) { out.posicion = S.substr(best.st, best.len); S = S.slice(0, best.st) + ' | \u0001 | ' + S.slice(best.st + best.len); }
             if (!out.edad) { m = S.match(/\|\s*(\d{2})\s*(\||$)/); if (m && +m[1] >= 14 && +m[1] <= 50) { out.edad = m[1]; S = S.replace(m[0], ' | '); } }
-            // Elegir el nombre del jugador. En Transfermarkt los cedidos o recién llegados traen el escudo (y el nombre) de otro club
-            // junto al nombre. Pistas: el jugador queda justo antes de la posición (o de la fecha de nacimiento); los textos que
-            // se repiten en varias filas o en la misma fila son clubes; y los que parecen nombre de club se descartan.
-            const raw = S.split(/\||\s{2,}/).map(x => x.trim()).filter(x => x === '\u0001' || x === '\u0002' || /[A-Za-zÀ-ÿ]{2}/.test(x));
+            // Elegir el nombre del jugador. Pistas: el jugador queda justo antes de la posición (o de la fecha de nacimiento);
+            // los textos que se repiten en varias filas o en la misma fila son clubes; los que parecen club se descartan;
+            // y las celdas que son países se sacan primero (van a Nacionalidad, nunca al nombre).
+            const raw0 = S.split(/\||\s{2,}/).map(x => x.trim()).filter(x => x === '\u0001' || x === '\u0002' || /[A-Za-zÀ-ÿ]{2}/.test(x));
+            const nacs = [];
+            let raw = raw0.filter(x => {
+                if (x === '\u0001' || x === '\u0002') return true;
+                const c = countryParse(x);
+                if (c) { c.forEach(n => { if (nacs.indexOf(n) < 0) nacs.push(n); }); return false; }
+                return true;
+            });
+            if (!raw.some(x => x !== '\u0001' && x !== '\u0002')) { raw = raw0; nacs.length = 0; }   // por si un jugador se llama como un país
+            out.nacionalidad = nacs.join(' / ');
             const mark = raw.indexOf('\u0001'), markD = raw.indexOf('\u0002');
             const parts = raw.filter(x => x !== '\u0001' && x !== '\u0002');
             if (!parts.length) return null;
@@ -9657,7 +9704,9 @@ function createHeatmapStrokeController(opts) {
                 if (!out.posicion && pos.split(/\s+/).length <= 3 && pos.length <= 28) { out.posicion = pos; pool = pool.slice(0, -1); }
             }
             const good = pool.filter(okPart);
-            let nombre = (good.length ? good : pool).slice(-1)[0] || parts[0];
+            // Si hay más de un candidato, se prefiere el que tiene nombre y apellido (2+ palabras).
+            const multi = good.filter(x => x.split(/\s+/).length >= 2);
+            let nombre = (multi.length === 1 ? multi[0] : (good.length ? good : pool).slice(-1)[0]) || parts[0];
             // Si el escudo quedó dentro de la misma celda ("Flamengo Agustín Marchesín"), se le quita el club repetido.
             parts.forEach(q => {
                 if (q === nombre || q.length < 3) return;
@@ -9669,18 +9718,21 @@ function createHeatmapStrokeController(opts) {
             if (alt && /^\p{L}\./u.test(nombre) && norm(alt).indexOf(norm(nombre.split(/\s+/).pop())) >= 0 && alt.length > nombre.length) nombre = alt;
             out.nombre = nombre.replace(/\s+/g, ' ').trim();
             // Otras opciones por si la app se equivocó (para elegir con un toque en la revisión)
-            out.alts = [out.nombre].concat(pool.filter(x => x !== nombre && x !== out.nombre && !/\d/.test(x) && x.length <= 40).reverse())
+            out.alts = [out.nombre].concat(good.filter(x => x !== nombre), pool.filter(x => x !== nombre && x !== out.nombre && !/\d/.test(x) && x.length <= 40).reverse())
                 .filter((x, i, a) => a.indexOf(x) === i).slice(0, 5);
+            // Solo se pide revisar cuando de verdad hay duda: más de un candidato a nombre, o ninguno claro entre varios.
+            out.ambiguous = good.length > 1 || (good.length === 0 && pool.length > 1);
             if (out.nombre.length < 3 || /^(jugador|jugadores|player|nombre|plantilla|kader|spieler|nac\.?|nacionalidad|edad|altura|pie|fichado|contrato|valor.*|posici[oó]n|fecha.*|club)$/i.test(out.nombre)) return null;
             return out;
         }
+        const HEADER_CELL = /^(#|n[°º.]|jugador(es)?|player|name|nombre|spieler|kader|fecha( de)? nac.*|nac\.?|nacionalidad|nationality|edad|age|altura|height|pie|foot|fichado( por)?|contrato|contract.*|valor.*|market value|plantilla( actual)?|posici[oó]n|position|club|equipo|cedido.*)$/i;
         const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
         // Formato exacto del Importador de capturas: dorsal | nombre | posición | edad | altura (5 campos)
         const strict = [];
         lines.forEach(l => {
             const c = l.split('|').map(x => x.trim());
             if (c.length === 5 && /^(\d{1,2}|-)?$/.test(c[0]) && /[A-Za-zÀ-ÿ]{2}/.test(c[1]) && /^\d{0,2}$/.test(c[3]))
-                strict.push({ dorsal: c[0] === '-' ? '' : c[0], nombre: c[1], posicion: c[2], edad: c[3], altura: c[4] });
+                strict.push({ dorsal: c[0] === '-' ? '' : c[0], nombre: c[1], posicion: c[2], edad: c[3], altura: c[4], nacionalidad: '', contrato: '' });
         });
         if (strict.length && strict.length >= lines.length / 2) return strict;
         const records = [];
@@ -9692,7 +9744,8 @@ function createHeatmapStrokeController(opts) {
         // posición en otra, como pasa al copiar la tabla en la computadora) se suman al mismo jugador.
         let cur = [];
         lines.forEach(l => {
-            let cells = l.split('\t').map(x => x.trim()).filter(Boolean);
+            // Se descartan las celdas del encabezado de la tabla (Jugador, Fecha nac./Edad, Nac., Contrato...) para que no se mezclen con el primer jugador.
+            let cells = l.split('\t').map(x => x.trim()).filter(x => x && !HEADER_CELL.test(x));
             if (!cells.length) return;
             if (singleMode && cells.length === 1) { const m = cells[0].match(/^(\d{1,2})\s+(.+)$/); if (m && /[A-Za-zÀ-ÿ]{3}/.test(m[2])) cells = [m[1], m[2]]; }
             const startsNum = /^(\d{1,2}|-)$/.test(cells[0]);
@@ -9714,18 +9767,20 @@ function createHeatmapStrokeController(opts) {
         const list = parseSquadText(document.getElementById('squad-paste-text').value);
         if (!list.length) { msg.textContent = 'No encontré jugadores en ese texto. Copiá la tabla de la plantilla y probá de nuevo.'; return; }
         _squadPreview = list;
-        // Si algún jugador tiene más de un posible nombre (ej. cedidos con el club al lado), se pide revisarlo antes de importar.
-        if (list.some(p => p.alts && p.alts.length > 1)) { renderSquadPreview(); msg.textContent = ''; }
+        // Solo si hay duda real sobre el nombre de algún jugador se pide elegir antes de importar. Si no, entra directo.
+        if (list.some(p => p.ambiguous && p.alts && p.alts.length > 1)) { renderSquadPreview(); msg.textContent = ''; }
         else confirmSquadImport();
     }
     function renderSquadPreview() {
         const box = document.getElementById('squad-paste-preview');
-        let h = '<p style="font-size:0.85rem; margin:0.6rem 0 0.4rem;"><b>Revisá estos jugadores:</b> elegí el nombre correcto del jugador (no el club).</p>';
+        let h = '<p style="font-size:0.85rem; margin:0.6rem 0 0.4rem;"><b>No estoy seguro del nombre de estos jugadores:</b> elegí el correcto. El resto entra tal cual.</p>';
         _squadPreview.forEach((p, i) => {
-            if (!(p.alts && p.alts.length > 1)) return;
+            if (!(p.ambiguous && p.alts && p.alts.length > 1)) return;
+            const ctx = [p.posicion, p.edad ? p.edad + ' años' : ''].filter(Boolean).join(' · ');
             h += '<div style="display:grid; grid-template-columns:2.2rem 1fr; gap:0.4rem; align-items:center; margin-bottom:0.4rem;"><span style="color:var(--text-muted);">' + escapeHtml(p.dorsal || '') + '</span>' +
-                 '<select onchange="squadPreviewSet(' + i + ', this.value)" style="width:100%;">' +
-                 p.alts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === p.nombre ? ' selected' : '') + '>' + escapeHtml(a) + '</option>').join('') + '</select></div>';
+                 '<div><select onchange="squadPreviewSet(' + i + ', this.value)" style="width:100%;">' +
+                 p.alts.map(a => '<option value="' + escapeHtml(a) + '"' + (a === p.nombre ? ' selected' : '') + '>' + escapeHtml(a) + '</option>').join('') + '</select>' +
+                 (ctx ? '<small style="color:var(--text-muted);">' + escapeHtml(ctx) + '</small>' : '') + '</div></div>';
         });
         h += '<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.5rem;"><button type="button" class="btn btn-primary" onclick="confirmSquadImport()"><i class="fa-solid fa-check"></i> Confirmar e importar</button>' +
              '<button type="button" class="btn" onclick="cancelSquadPreview()">Cancelar</button></div>';
@@ -9738,17 +9793,88 @@ function createHeatmapStrokeController(opts) {
         const squad = db.squads.find(s => s.id === currentEditingId);
         if (!squad || !_squadPreview.length) return;
         if (document.getElementById('squad-paste-replace').checked) squad.players = [];
-        _squadPreview.forEach(p => squad.players.push({ dorsal: p.dorsal, nombre: p.nombre, posicion: p.posicion, edad: p.edad, altura: p.altura }));
+        _squadPreview.forEach(p => squad.players.push({ dorsal: p.dorsal, nombre: p.nombre, posicion: p.posicion, edad: p.edad, altura: p.altura, nacionalidad: p.nacionalidad || '', contrato: p.contrato || '' }));
         const n = _squadPreview.length;
         saveDB(); renderSquadPlayers(); cancelSquadPreview();
         msg.textContent = 'Se importaron ' + n + ' jugadores. Revisalos y corregí lo que haga falta.';
         document.getElementById('squad-paste-text').value = '';
     }
 
+    // ===== Agregar jugadores a la plantilla desde la Base de datos (o desde los Perfiles de jugadores) =====
+    let _sqdb = { tab: 'db', list: null, state: '', q: '', items: [] };
+    const _sqNorm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    function toggleSquadDb() {
+        const b = document.getElementById('squad-db-box');
+        const open = b.style.display === 'none';
+        b.style.display = open ? 'block' : 'none';
+        if (open) { renderSquadDb(); if (_sqdb.tab === 'db' && _sqdb.list === null && _sqdb.state !== 'loading') loadSquadDb(); }
+    }
+    function setSquadDbTab(t) {
+        _sqdb.tab = t; _sqdb.q = '';
+        renderSquadDb();
+        if (t === 'db' && _sqdb.list === null && _sqdb.state !== 'loading') loadSquadDb();
+    }
+    async function loadSquadDb() {
+        _sqdb.state = 'loading'; renderSquadDbResults();
+        try {
+            if (!window.SPE_BD || typeof SPE_BD.plannerPlayers !== 'function') throw new Error('Base de datos no disponible');
+            const list = await SPE_BD.plannerPlayers();
+            if (list === null) { _sqdb.state = 'noprofile'; _sqdb.list = []; }
+            else { _sqdb.list = list.filter(r => r && r.nombre); _sqdb.state = 'ok'; }
+        } catch (e) { console.error('[Equipos guardados] Base de datos', e); _sqdb.state = 'error'; _sqdb.list = []; }
+        renderSquadDbResults();
+    }
+    function renderSquadDb() {
+        const box = document.getElementById('squad-db-box');
+        const tabs = [['db', 'fa-database', 'Base de datos'], ['players', 'fa-person', 'Perfiles de jugadores']]
+            .map(t => '<button type="button" class="prj-tab' + (_sqdb.tab === t[0] ? ' on' : '') + '" onclick="setSquadDbTab(\'' + t[0] + '\')"><i class="fa-solid ' + t[1] + '"></i> ' + t[2] + '</button>').join('');
+        box.innerHTML = '<div class="prj-tabs" style="margin-bottom:0.6rem;">' + tabs + '</div>' +
+            '<input type="text" id="squad-db-q" placeholder="Buscar por nombre o club..." value="' + escapeHtml(_sqdb.q) + '" autocomplete="off" style="width:100%; margin-bottom:0.6rem;" oninput="_sqdb.q=this.value; renderSquadDbResults();">' +
+            '<div id="squad-db-results"></div><div id="squad-db-msg" style="margin-top:0.4rem; font-size:0.85rem;"></div>';
+        renderSquadDbResults();
+    }
+    function renderSquadDbResults() {
+        const box = document.getElementById('squad-db-results'); if (!box) return;
+        const squad = db.squads.find(s => s.id === currentEditingId);
+        const isDb = _sqdb.tab === 'db';
+        if (isDb && _sqdb.state === 'loading') { box.innerHTML = '<div class="prj-empty"><i class="fa-solid fa-spinner fa-spin"></i> Cargando la Base de datos…</div>'; return; }
+        if (isDb && _sqdb.state === 'noprofile') { box.innerHTML = '<div class="prj-empty">Iniciá sesión con un perfil para usar la Base de datos.</div>'; return; }
+        if (isDb && _sqdb.state === 'error') { box.innerHTML = '<div class="prj-empty">No se pudo leer la Base de datos. Probá abrirla desde el menú <b>Base de datos</b> y volvé.</div>'; return; }
+        const all = isDb
+            ? (_sqdb.list || []).map(r => ({ nombre: r.nombre, club: r.club || '', posicion: r.posicion || '', edad: r.edad === undefined || r.edad === null ? '' : String(r.edad), altura: '', nacionalidad: '', liga: r.liga || '', min: r.min || 0 }))
+            : (db.players || []).filter(r => r && r.data && String(r.data.nombre || '').trim()).map(r => ({ nombre: String(r.data.nombre).trim(), club: r.data.club || '', posicion: r.data.posicion || '', edad: r.data.edad || '', altura: r.data.altura || '', nacionalidad: r.data.nacionalidad || '', liga: '', min: 0 }));
+        if (!all.length) { box.innerHTML = '<div class="prj-empty">' + (isDb ? 'La Base de datos está vacía. Importá un archivo desde <b>Base de datos</b>.' : 'No hay perfiles de jugadores guardados.') + '</div>'; return; }
+        const q = _sqNorm(_sqdb.q).trim();
+        let items = all.filter(c => !q || _sqNorm(c.nombre + ' ' + c.club).includes(q));
+        if (isDb && !q) items.sort((a, b) => b.min - a.min);   // sin búsqueda: los que más jugaron primero
+        const total = items.length, LIMIT = 60;
+        items = items.slice(0, LIMIT);
+        if (!items.length) { box.innerHTML = '<div class="prj-empty">No hay resultados.</div>'; return; }
+        const have = new Set((squad ? squad.players : []).map(p => _sqNorm(p.nombre).trim()));
+        _sqdb.items = items;
+        box.innerHTML = items.map((c, i) => {
+            const added = have.has(_sqNorm(c.nombre).trim());
+            const meta = [c.posicion, c.edad ? c.edad + ' años' : '', c.club, c.liga].filter(Boolean).map(escapeHtml).join(' · ');
+            return '<button type="button" class="prj-cand' + (added ? ' added' : '') + '" onclick="addSquadFromDb(' + i + ')">' +
+                '<span class="prj-cand-main"><b>' + escapeHtml(c.nombre) + '</b><small>' + (meta || 'Sin datos') + '</small></span>' +
+                '<span class="prj-cand-plus"><i class="fa-solid ' + (added ? 'fa-check' : 'fa-plus') + '"></i></span></button>';
+        }).join('') + (total > LIMIT ? '<div class="prj-empty" style="padding:0.4rem;">Mostrando ' + LIMIT + ' de ' + total.toLocaleString('es-AR') + '. Escribí un nombre o club para acotar.</div>' : '');
+    }
+    function addSquadFromDb(i) {
+        const c = _sqdb.items[i];
+        const squad = db.squads.find(s => s.id === currentEditingId);
+        const msg = document.getElementById('squad-db-msg');
+        if (!c || !squad) return;
+        if (squad.players.some(p => _sqNorm(p.nombre).trim() === _sqNorm(c.nombre).trim())) { if (msg) msg.textContent = c.nombre + ' ya está en la plantilla.'; return; }
+        squad.players.push({ dorsal: '', nombre: c.nombre, posicion: c.posicion, edad: c.edad, altura: c.altura || '', nacionalidad: c.nacionalidad || '', contrato: '' });
+        saveDB(); renderSquadPlayers(); renderSquadDbResults();
+        if (msg) msg.textContent = 'Agregado: ' + c.nombre;
+    }
+
     function addSquadPlayerRow() {
         const squad = db.squads.find(s => s.id === currentEditingId);
         if(!squad) return;
-        squad.players.push({ dorsal: '', nombre: '', posicion: '', edad: '', altura: '' });
+        squad.players.push({ dorsal: '', nombre: '', posicion: '', edad: '', altura: '', nacionalidad: '', contrato: '' });
         saveDB();
         renderSquadPlayers();
     }
@@ -10752,6 +10878,7 @@ function createHeatmapStrokeController(opts) {
         const form = document.getElementById('form-player');
 
         const vals = { nombre: p.nombre || '', club: squad.nombre || '', posicion: p.posicion || '', edad: p.edad || '' };
+        if (p.nacionalidad) vals.nacionalidad = p.nacionalidad;
         Object.keys(vals).forEach(k => { if(form.elements[k]) form.elements[k].value = vals[k]; report.data[k] = vals[k]; });
         renderPlayerHeader(report);
         saveDB();
