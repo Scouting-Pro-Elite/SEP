@@ -9726,6 +9726,41 @@ function createHeatmapStrokeController(opts) {
             return out;
         }
         const HEADER_CELL = /^(#|n[°º.]|jugador(es)?|player|name|nombre|spieler|kader|fecha( de)? nac.*|nac\.?|nacionalidad|nationality|edad|age|altura|height|pie|foot|fichado( por)?|contrato|contract.*|valor.*|market value|plantilla( actual)?|posici[oó]n|position|club|equipo|cedido.*)$/i;
+        // Al copiar de Transfermarkt, el portapapeles trae links en formato [texto](url): se deja solo el texto.
+        text = String(text || '').replace(/\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)/g, '$1');
+        // Formato del portapapeles de Transfermarkt (el que se copia desde la tabla de plantilla):
+        //   [dorsal \t club]  /  Nombre \t Nombre  /  Posición  /  edad \t país [/ país] \t contrato \t valor
+        // El ancla es la línea con el nombre repetido; la edad, los países y el contrato salen de las líneas de datos.
+        function parseTMClipboard(t) {
+            const L = t.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const isDorsal = l => /^(\d{1,3}|-|#)(\t|$)/.test(l);
+            const anchors = [];
+            L.forEach((l, i) => { const c = l.split('\t').map(x => x.trim()).filter(Boolean); if (c.length === 2 && norm(c[0]) === norm(c[1]) && /[A-Za-zÀ-ÿ]{2}/.test(c[0])) anchors.push(i); });
+            const res = [];
+            anchors.forEach((a, k) => {
+                const nextA = k + 1 < anchors.length ? anchors[k + 1] : L.length;
+                const end = (nextA < L.length && nextA - 1 > a + 1 && isDorsal(L[nextA - 1])) ? nextA - 1 : nextA;
+                const out = { dorsal: '', nombre: L[a].split('\t')[0].trim(), posicion: '', edad: '', altura: '', nacionalidad: '', contrato: '', alts: [], ambiguous: false };
+                out.alts = [out.nombre];
+                if (a > 0 && isDorsal(L[a - 1])) { const d = L[a - 1].split('\t')[0].trim(); out.dorsal = /^\d/.test(d) ? d : ''; }
+                if (a + 1 < end) out.posicion = L[a + 1].trim();
+                const cells = L.slice(a + 2, end).join('\t').split('\t').map(x => x.trim()).filter(Boolean);
+                let i = 0;
+                if (cells.length && /^\d{1,2}$/.test(cells[0])) { out.edad = cells[0]; i = 1; }
+                const nacs = [];
+                for (; i < cells.length; i++) {
+                    const c = cells[i];
+                    if (/^\d{1,2}[\/.]\d{1,2}[\/.]\d{4}$/.test(c)) { out.contrato = c.replace(/\./g, '/'); break; }
+                    if (c === '-' || /€|mil\b/i.test(c)) break;
+                    nacs.push(c);
+                }
+                out.nacionalidad = nacs.join(' / ');
+                res.push(out);
+            });
+            return res;
+        }
+        const tmList = parseTMClipboard(text);
+        if (tmList.length) return tmList;
         const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
         // Formato exacto del Importador de capturas: dorsal | nombre | posición | edad | altura (5 campos)
         const strict = [];
