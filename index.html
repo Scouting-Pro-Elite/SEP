@@ -2411,6 +2411,22 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
                     <div id="match-compare-body"></div>
                 </div>
 
+                <div class="card" id="match-av-card" style="display:none;">
+                    <label><i class="fa-solid fa-film"></i> Análisis audiovisual de este partido</label>
+                    <p style="color:var(--text-muted); font-size:0.8rem; margin-bottom:0.8rem;">
+                        Anclá a este partido los proyectos de Análisis audiovisual (imágenes o videos con anotaciones). Quedan vinculados en los dos sentidos: los abrís desde acá y desde el proyecto ves a qué partido pertenece.
+                    </p>
+                    <div id="match-av-body"></div>
+                </div>
+
+                <div class="card" id="match-ratings-card" style="display:none;">
+                    <label><i class="fa-solid fa-ranking-star"></i> Valoración del partido</label>
+                    <p style="color:var(--text-muted); font-size:0.8rem; margin-bottom:0.8rem;">
+                        Valorá el nivel de ejecución de cada equipo en este partido, dimensión por dimensión. Cada nivel tiene una descripción concreta (pasá el mouse por el botón o mirá debajo de cada fila), así las valoraciones de distintos partidos se pueden comparar. Con esto se arma la evolución del equipo.
+                    </p>
+                    <div id="match-ratings-body"></div>
+                </div>
+
                 <div class="card" id="match-observed-players-card" style="display:none;">
                     <label><i class="fa-solid fa-users"></i> Jugadores Observados en este Partido</label>
                     <p style="color:var(--text-muted); font-size:0.8rem; margin-bottom:0.8rem;">
@@ -2816,6 +2832,17 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
                         <button type="button" class="btn" id="clock-pause-btn" onclick="pauseClock()"><i class="fa-solid fa-pause"></i> Pausar</button>
                         <button type="button" class="btn btn-danger" onclick="resetClock()"><i class="fa-solid fa-rotate-left"></i> Reiniciar Tiempo</button>
                     </div>
+                    <div class="clock-controls" style="align-items:center; gap:0.4rem; flex-wrap:wrap; justify-content:center;">
+                        <span style="color:var(--text-muted); font-size:0.85rem;">Ir al minuto</span>
+                        <input type="number" id="clock-set-minute" min="0" max="130" placeholder="Min" style="width:78px;">
+                        <span>:</span>
+                        <input type="number" id="clock-set-second" min="0" max="59" placeholder="Seg" style="width:70px;">
+                        <button type="button" class="btn" onclick="setClockMinute()"><i class="fa-solid fa-location-crosshairs"></i> Fijar</button>
+                        <button type="button" class="btn" title="Retroceder 5 segundos" onclick="nudgeClock(-5)">-5s</button>
+                        <button type="button" class="btn" title="Adelantar 5 segundos" onclick="nudgeClock(5)">+5s</button>
+                        <button type="button" class="btn" title="Retroceder 1 minuto" onclick="nudgeClock(-60)">-1m</button>
+                        <button type="button" class="btn" title="Adelantar 1 minuto" onclick="nudgeClock(60)">+1m</button>
+                    </div>
                     <p style="color:var(--text-muted); font-size:0.85rem; text-align:center; max-width:480px;">El cronómetro sigue corriendo aunque cambies de pestaña. Cada evento que registres abajo guarda automáticamente el minuto y segundo exacto en el que ocurrió.</p>
                     <div class="clock-event-btns">
                         <button type="button" class="btn btn-primary" onclick="openMatchEventModal('Gol')"><i class="fa-solid fa-futbol"></i> Gol</button>
@@ -2986,24 +3013,19 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
 
             <!-- Historial / Evolución -->
             <div id="tab-team-historial" class="tab-content">
+                <!-- Valor del formato anterior (puntaje 1-10): se conserva oculto para no perder datos ya cargados. -->
+                <input type="hidden" name="calificacion_general" id="team-calificacion-input">
                 <div class="card">
                     <h3 style="margin-bottom: 1rem;"><i class="fa-solid fa-chart-line"></i> Evolución del Equipo</h3>
-                    <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:1rem;">Guardá una calificación general del equipo en cada evaluación para ver cómo evoluciona con el tiempo.</p>
-                    <div class="form-group" style="max-width:220px;">
-                        <label>Calificación General Actual (1-10)</label>
-                        <input type="number" min="1" max="10" name="calificacion_general" id="team-calificacion-input">
-                    </div>
-                    <div class="chart-box" style="flex-basis:100%; margin-top:1rem;">
-                        <canvas id="chart-team-evolution"></canvas>
-                        <div class="chart-empty-msg" id="chart-team-evolution-empty">Guardá al menos 2 evaluaciones en el historial para ver el gráfico de evolución.</div>
-                    </div>
+                    <p id="team-evolution-intro" style="color:var(--text-muted); font-size:0.85rem; margin-bottom:1rem;"></p>
+                    <div id="team-evolution-live"></div>
                 </div>
-                <div class="card">
+                <div class="card" id="team-history-card">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1rem;">
-                        <h3><i class="fa-solid fa-clock-rotate-left"></i> Historial de Seguimiento</h3>
-                        <button type="button" class="btn btn-primary" onclick="saveTeamSnapshot()"><i class="fa-solid fa-floppy-disk"></i> Guardar Evaluación Actual en el Historial</button>
+                        <h3><i class="fa-solid fa-clock-rotate-left"></i> Notas de Seguimiento</h3>
+                        <button type="button" class="btn btn-primary" onclick="saveTeamSnapshot()"><i class="fa-solid fa-floppy-disk"></i> Guardar nota de seguimiento</button>
                     </div>
-                    <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:1rem;">Cada vez que guardes una evaluación queda un registro con la fecha, la calificación y las observaciones generales de ese momento.</p>
+                    <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:1rem;">Cada vez que guardes una nota queda un registro con la fecha y las observaciones generales de ese momento.</p>
                     <div id="team-history-list"></div>
                 </div>
             </div>
@@ -3829,6 +3851,14 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
             <label>Nombre de la pizarra</label>
             <input type="text" id="new-board-name" placeholder="Ej: Fase Defensiva Bloque Bajo">
         </div>
+        <div class="form-group">
+            <label>Empezar desde</label>
+            <select id="new-board-source"></select>
+            <p style="color:var(--text-muted); font-size:0.78rem; margin-top:0.3rem;">Si copiás una pizarra, las fichas quedan en las mismas posiciones, con sus dorsales y nombres, y después las movés para armar la nueva situación.</p>
+        </div>
+        <div class="form-group" id="new-board-copy-draw-group" style="display:none;">
+            <label style="display:flex; align-items:center; gap:0.5rem; font-weight:400;"><input type="checkbox" id="new-board-copy-draw" style="width:auto;"> Copiar también flechas y dibujos</label>
+        </div>
         <div style="display:flex; gap:0.5rem; justify-content:flex-end; margin-top: 1.5rem;">
             <button class="btn" onclick="document.getElementById('board-modal').style.display='none'">Cancelar</button>
             <button class="btn btn-primary" onclick="confirmCreateNewBoard()">Crear Pizarra</button>
@@ -4042,12 +4072,12 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
 <div id="match-event-modal" class="modal">
     <div class="modal-content">
         <h4 style="margin-bottom: 1rem;" id="match-event-modal-title">Registrar Evento</h4>
-        <div class="form-group"><label>Minuto : Segundo</label>
+        <div class="form-group"><label>Minuto del partido : Segundo <span style="color:var(--text-muted); font-weight:400;">(podés elegirlo vos, no hace falta el cronómetro)</span></label>
             <div style="display:flex; gap:0.5rem; align-items:center;">
                 <input type="number" id="me-minute" min="0" style="width:80px;">
                 <span>:</span>
                 <input type="number" id="me-second" min="0" max="59" style="width:70px;">
-                <span style="color:var(--text-muted); font-size:0.8rem;" id="me-half-label">1T</span>
+                <select id="me-half" style="width:auto;"><option value="1">1er tiempo</option><option value="2">2do tiempo</option></select>
             </div>
         </div>
         <div class="form-group" id="me-who-group">
@@ -7693,17 +7723,7 @@ function createHeatmapStrokeController(opts) {
         const conDebilidades = allReports.filter(t => (t.collective || {}).debilidades).length;
         renderCountChart('teamsStrengthsWeaknesses', 'chart-teams-strengths-weaknesses', 'chart-teams-strengths-weaknesses-empty', { 'Con fortalezas detectadas': conFortalezas, 'Con debilidades detectadas': conDebilidades }, 'pie');
 
-        const evolutions = teamReports.map(t => ({ t, ev: calcTeamEvolutionDelta(t) })).filter(x => x.ev).sort((a, b) => b.ev.delta - a.ev.delta);
-        const evolContainer = document.getElementById('stats-teams-evolution-list');
-        evolContainer.innerHTML = evolutions.length ? evolutions.map(({ t, ev }) => {
-            const arrow = ev.delta >= 0 ? 'fa-arrow-up' : 'fa-arrow-down';
-            const color = ev.delta >= 0 ? 'var(--success)' : 'var(--danger)';
-            return `
-            <div class="history-item">
-                <div><div class="hi-date">${escapeHtml(t.general.equipo) || 'Informe sin título'}</div><div class="hi-notes">Calificación general: ${ev.first} → ${ev.last}</div></div>
-                <div class="hi-rating" style="color:${color};"><i class="fa-solid ${arrow}"></i> ${Math.abs(ev.delta).toFixed(1)}</div>
-            </div>`;
-        }).join('') : '<p style="color:var(--text-muted)">Todavía no hay al menos 2 evaluaciones guardadas en el historial de ningún equipo.</p>';
+        renderTeamsEvolutionSummary();
     }
 
     // === ESTADÍSTICAS PROPIAS DEL INFORME DE PARTIDO ===
@@ -7918,7 +7938,7 @@ function createHeatmapStrokeController(opts) {
             if(list.some(item => item.id === current)) sel.value = current;
         };
         fillSelect('evolution-player-select', db.players, p => p.data.nombre || 'Jugador sin nombre');
-        fillSelect('evolution-team-select', db.teams.filter(t => t.kind !== 'match'), t => t.general.equipo || 'Informe sin título');
+        fillEvolutionTeamSelect();
     }
 
     function renderEvolutionPlayerDetail() {
@@ -7966,61 +7986,6 @@ function createHeatmapStrokeController(opts) {
                 scales: {
                     x: { type: 'linear', ticks: { color: colorMuted, callback: (val) => new Date(val).toLocaleDateString('es-AR', { month: 'short', year: '2-digit' }) }, grid: { color: colorBorder } },
                     y: { min: 0, max: 20, ticks: { color: colorMuted }, grid: { color: colorBorder } }
-                },
-                plugins: { legend: { labels: { color: colorMain } } }
-            }
-        });
-    }
-
-    function renderEvolutionTeamDetail() {
-        const container = document.getElementById('evolution-team-detail');
-        if(!container) return;
-        const id = document.getElementById('evolution-team-select').value;
-        const report = db.teams.find(t => t.id === id);
-        if(statsChartInstances.teamEvolutionDetail) { statsChartInstances.teamEvolutionDetail.destroy(); statsChartInstances.teamEvolutionDetail = null; }
-        if(!report) { container.innerHTML = '<p style="color:var(--text-muted)">Elegí un equipo para ver su evolución.</p>'; return; }
-
-        const ev = calcTeamEvolutionDelta(report);
-        const tendencia = !ev ? 'Sin suficiente historial para determinar tendencia.' : (ev.delta > 0 ? 'Tendencia ascendente.' : ev.delta < 0 ? 'Tendencia descendente.' : 'Tendencia estable.');
-        const history = (report.history || []).filter(h => h.date).slice().sort((a, b) => new Date(a.date) - new Date(b.date));
-        const timeline = history.map(h => `
-            <div class="history-item">
-                <div><div class="hi-date">${new Date(h.date).toLocaleDateString('es-AR')}</div><div class="hi-notes">${h.obs ? escapeHtml(h.obs.substring(0, 140)) : 'Sin observaciones'}</div></div>
-                ${h.calificacion ? `<div class="hi-rating">${h.calificacion}</div>` : ''}
-            </div>
-        `).join('');
-
-        container.innerHTML = `
-            <p style="margin-bottom:1rem;"><strong>${escapeHtml(report.general.equipo) || 'Informe de equipo'}</strong> · ${tendencia} ${ev ? `(${ev.first} → ${ev.last})` : ''}</p>
-            <div class="chart-box" style="flex-basis:100%; margin-bottom:1.5rem;">
-                <canvas id="chart-evolution-team-detail"></canvas>
-                <div class="chart-empty-msg" id="chart-evolution-team-detail-empty" style="${history.filter(h => h.calificacion !== '').length >= 2 ? 'display:none;' : ''}">Guardá al menos 2 evaluaciones en el historial de este equipo para ver el gráfico.</div>
-            </div>
-            <h4 style="margin-bottom:0.8rem;">Evolución de observaciones registradas</h4>
-            ${timeline || '<p style="color:var(--text-muted)">Todavía no hay evaluaciones en el historial de este equipo.</p>'}
-        `;
-
-        const withScore = history.filter(h => h.calificacion !== '' && h.calificacion != null);
-        if(withScore.length < 2) return;
-
-        const style = getComputedStyle(document.documentElement);
-        const colorMain = style.getPropertyValue('--text-main').trim() || '#f8fafc';
-        const colorMuted = style.getPropertyValue('--text-muted').trim() || '#a1a1aa';
-        const colorBorder = style.getPropertyValue('--border').trim() || '#3f3f46';
-        const colorAccent = style.getPropertyValue('--accent').trim() || '#0ea5e9';
-        const canvas = document.getElementById('chart-evolution-team-detail');
-        if(typeof Chart === 'undefined') {
-            ensureChartJsLoaded().then(() => renderEvolutionTeamDetail()).catch(() => {});
-            return;
-        }
-        statsChartInstances.teamEvolutionDetail = new Chart(canvas, {
-            type: 'line',
-            data: { datasets: [{ label: 'Calificación General', data: withScore.map(h => ({ x: new Date(h.date).getTime(), y: num(h.calificacion) })), borderColor: colorAccent, backgroundColor: colorAccent, tension: 0.3 }] },
-            options: {
-                responsive: true,
-                scales: {
-                    x: { type: 'linear', ticks: { color: colorMuted, callback: (val) => new Date(val).toLocaleDateString('es-AR', { month: 'short', year: '2-digit' }) }, grid: { color: colorBorder } },
-                    y: { min: 0, max: 10, ticks: { color: colorMuted, precision: 0 }, grid: { color: colorBorder } }
                 },
                 plugins: { legend: { labels: { color: colorMain } } }
             }
@@ -8405,6 +8370,7 @@ function createHeatmapStrokeController(opts) {
     }
 
     function openTeamEditor(id) {
+        _mavFor = null;
         currentEditingId = id;
         currentType = 'team';
         const report = db.teams.find(t => t.id === id);
@@ -9075,13 +9041,290 @@ function createHeatmapStrokeController(opts) {
         } else { panel.style.display = 'none'; panel.innerHTML = ''; }
     }
 
+    // === VALORACIÓN POR PARTIDO Y EVOLUCIÓN DE EQUIPOS (basada en los partidos analizados) ===
+    // En vez de un puntaje suelto de 1 a 10, cada equipo se valora en 5 dimensiones con una escala de 4 niveles.
+    // Cada nivel tiene una descripción concreta, así las valoraciones de distintos partidos son comparables.
+    const RATING_LEVELS = ['Débil', 'Irregular', 'Sólido', 'Sobresaliente'];
+    const RATING_DIMS = [
+        { key: 'presion', label: 'Presión', color: '#ef4444', desc: ['No presiona: se deja llegar y recupera lejos del arco rival.', 'Presiona por momentos, sin coordinación entre líneas.', 'Presión coordinada y sostenida; recupera con regularidad.', 'Presión intensa y bien sincronizada: fuerza errores y recupera alto.'] },
+        { key: 'salida', label: 'Salida de balón', color: '#f59e0b', desc: ['Pierde balones en su propio campo o juega siempre largo.', 'Sale con dificultad cuando lo presionan.', 'Sale con orden y supera la primera presión.', 'Sale con variantes y progresa con claridad y superioridad.'] },
+        { key: 'bloque', label: 'Bloque defensivo', color: '#22c55e', desc: ['Desordenado: líneas partidas y espacios entre ellas.', 'Irregular: se parte según el momento del partido.', 'Compacto y ordenado; protege bien los espacios.', 'Muy compacto: ajusta, cierra espacios y casi no concede.'] },
+        { key: 'transiciones', label: 'Transiciones', color: '#3b82f6', desc: ['Lentas y desordenadas, ofensivas y defensivas.', 'Aprovecha o repliega solo a medias.', 'Reacciona rápido y con orden al perder o recuperar.', 'Letal al atacar tras recuperar y repliega sin sufrir.'] },
+        { key: 'balon_parado', label: 'Balón parado', color: '#a855f7', desc: ['Concede o desperdicia: sin automatismos claros.', 'Irregular, a favor o en contra.', 'Organizado en ambos arcos.', 'Amenaza clara a favor y casi no sufre en contra.'] }
+    ];
+    function _ratingAvg(r) {
+        const v = RATING_DIMS.map(d => r && +r[d.key]).filter(n => n >= 1 && n <= 4);
+        return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+    }
+    function setMatchRating(side, key, n) {
+        const m = db.teams.find(t => t.id === currentEditingId); if (!m) return;
+        if (!m.ratings) m.ratings = { local: {}, visitante: {} };
+        if (!m.ratings[side]) m.ratings[side] = {};
+        if (m.ratings[side][key] === n) delete m.ratings[side][key]; else m.ratings[side][key] = n;
+        saveDB(); renderMatchRatings(m);
+    }
+    function renderMatchRatings(match) {
+        const card = document.getElementById('match-ratings-card'), body = document.getElementById('match-ratings-body');
+        if (!card || !body) return;
+        if (!match || match.kind !== 'match') { card.style.display = 'none'; return; }
+        card.style.display = '';
+        const g = match.general || {}, R = match.ratings || {};
+        const sides = [['local', 'Equipo Local', g.equipo], ['visitante', 'Equipo Visitante', g.rival]];
+        let html = '<details style="margin-bottom:1rem;"><summary style="cursor:pointer; font-size:0.85rem; color:var(--accent);">Ver criterios de cada nivel</summary><div style="overflow-x:auto; margin-top:0.6rem;"><table style="width:100%; font-size:0.78rem; border-collapse:collapse;"><tr><th style="text-align:left; padding:0.3rem;">Dimensión</th>' + RATING_LEVELS.map((l, i) => '<th style="text-align:left; padding:0.3rem;">' + (i + 1) + ' · ' + l + '</th>').join('') + '</tr>' +
+            RATING_DIMS.map(d => '<tr style="border-top:1px solid var(--border);"><td style="padding:0.3rem; font-weight:700; white-space:nowrap;">' + d.label + '</td>' + d.desc.map(t => '<td style="padding:0.3rem; color:var(--text-muted);">' + t + '</td>').join('') + '</tr>').join('') + '</table></div></details>';
+        sides.forEach(sd => {
+            const r = R[sd[0]] || {}, avg = _ratingAvg(r);
+            html += '<div style="margin-bottom:1.2rem;"><div style="font-weight:700; margin-bottom:0.5rem;"><span style="color:var(--accent);">[' + sd[1] + ']</span> ' + escapeHtml(sd[2] || '—') +
+                (avg !== null ? ' <span style="font-weight:400; color:var(--text-muted); font-size:0.85rem;">· Promedio ' + avg.toFixed(1) + ' (' + RATING_LEVELS[Math.round(avg) - 1] + ')</span>' : '') + '</div>';
+            RATING_DIMS.forEach(d => {
+                const cur = +r[d.key] || 0;
+                html += '<div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.15rem;"><div style="min-width:120px; font-size:0.85rem;">' + d.label + '</div><div style="display:flex; gap:0.3rem; flex-wrap:wrap;">' +
+                    RATING_LEVELS.map((l, i) => '<button type="button" class="btn' + (cur === i + 1 ? ' btn-primary' : '') + '" style="padding:0.25rem 0.6rem; min-height:34px; font-size:0.78rem;" title="' + escapeHtml(d.desc[i]) + '" onclick="setMatchRating(\'' + sd[0] + '\',\'' + d.key + '\',' + (i + 1) + ')">' + l + '</button>').join('') + '</div></div>' +
+                    '<div style="font-size:0.74rem; color:var(--text-muted); margin:0 0 0.5rem 128px;">' + (cur ? escapeHtml(d.desc[cur - 1]) : 'Sin valorar') + '</div>';
+            });
+            html += '</div>';
+        });
+        body.innerHTML = html;
+    }
+
+    function parseMatchScore(res) { const m = String(res || '').match(/(\d+)\s*[-–—:]\s*(\d+)/); return m ? [+m[1], +m[2]] : null; }
+    // Recorrido de un equipo por sus partidos analizados (local o visitante), en orden cronológico.
+    function teamEvolutionData(teamName) {
+        const key = _cNorm(teamName); if (!key) return null;
+        const rows = [];
+        db.teams.forEach(m => {
+            if (m.kind !== 'match') return;
+            const g = m.general || {}, isL = _cNorm(g.equipo) === key, isV = _cNorm(g.rival) === key;
+            if (!isL && !isV) return;
+            const side = isL ? 'local' : 'visitante', sc = parseMatchScore(g.resultado);
+            const gf = sc ? (isL ? sc[0] : sc[1]) : null, gc = sc ? (isL ? sc[1] : sc[0]) : null;
+            const ratings = (m.ratings && m.ratings[side]) || {};
+            rows.push({ m: m, side: side, rival: (isL ? g.rival : g.equipo) || '?', fecha: g.fecha || '', jornada: g.jornada || '', competicion: g.competicion || '',
+                gf: gf, gc: gc, res: sc ? (gf > gc ? 'G' : gf < gc ? 'P' : 'E') : null,
+                formation: ((isL ? g.formacion_local : g.formacion_visitante) || '').trim(), coach: ((isL ? g.tecnico_local : g.tecnico_visitante) || '').trim(),
+                ratings: ratings, avg: _ratingAvg(ratings), sortKey: g.fecha || String(m.dateCreated || '').slice(0, 10) });
+        });
+        rows.sort((a, b) => a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : 0);
+        return rows;
+    }
+    function _evoTrend(values) {
+        if (values.length < 2) return null;
+        const k = Math.max(1, Math.floor(values.length / 2)), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+        const first = mean(values.slice(0, k)), last = mean(values.slice(-k));
+        return { first: first, last: last, delta: last - first };
+    }
+    let _evoCharts = [], _evoSeq = 0;
+    function _destroyEvoCharts() { _evoCharts.forEach(c => { try { c.destroy(); } catch (e) {} }); _evoCharts = []; }
+
+    // Dibuja la evolución de UN equipo dentro de `container` (se usa en el informe de equipo, en el partido y en Estadísticas).
+    function renderTeamEvolutionInto(container, teamName) {
+        const rows = teamEvolutionData(teamName);
+        if (!rows || !rows.length) { container.innerHTML = '<p style="color:var(--text-muted);">Todavía no hay partidos analizados de ' + escapeHtml(teamName || 'este equipo') + '. Cuando cargues un Análisis de Partido con ese nombre como local o visitante, la evolución se arma sola.</p>'; return; }
+        const played = rows.filter(r => r.res), W = played.filter(r => r.res === 'G').length, D = played.filter(r => r.res === 'E').length, L = played.filter(r => r.res === 'P').length;
+        const GF = played.reduce((a, r) => a + r.gf, 0), GC = played.reduce((a, r) => a + r.gc, 0);
+        const rated = rows.filter(r => r.avg !== null);
+        const fcount = {}; rows.forEach(r => { if (r.formation) fcount[r.formation] = (fcount[r.formation] || 0) + 1; });
+        const fText = Object.keys(fcount).sort((a, b) => fcount[b] - fcount[a]).map(f => escapeHtml(f) + ' <span style="color:var(--text-muted);">(' + fcount[f] + ')</span>').join(' &nbsp;·&nbsp; ');
+        const chip = r => { const c = r.res === 'G' ? 'var(--success)' : r.res === 'P' ? 'var(--danger)' : r.res === 'E' ? '#f59e0b' : 'var(--text-muted)'; return '<span title="' + escapeHtml((r.rival || '') + (r.gf !== null ? ' ' + r.gf + '-' + r.gc : '')) + '" style="display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:50%; background:' + c + '; color:#fff; font-weight:800; font-size:0.75rem;">' + (r.res || '·') + '</span>'; };
+        const kpi = (l, v) => '<div class="stat-card" style="padding:0.7rem 1rem; min-width:90px;"><label style="font-size:0.7rem;">' + l + '</label><div class="stat-num" style="font-size:1.4rem;">' + v + '</div></div>';
+        let html = '<div style="display:flex; gap:0.6rem; flex-wrap:wrap; margin-bottom:1rem;">' + kpi('Partidos', rows.length) + (played.length ? kpi('G · E · P', W + ' · ' + D + ' · ' + L) + kpi('Goles', GF + ' - ' + GC) : '') + kpi('Valorados', rated.length) + '</div>' +
+            '<div style="margin-bottom:1rem; font-size:0.88rem;"><div style="margin-bottom:0.4rem;"><b>Forma reciente:</b> ' + rows.slice(-8).map(chip).join(' ') + '</div>' + (fText ? '<div><b>Formaciones usadas:</b> ' + fText + '</div>' : '') + '</div>';
+        // Gráfico: nivel por dimensión, partido a partido
+        const cid = 'evo-chart-' + (++_evoSeq);
+        if (rated.length >= 2) html += '<div class="chart-box" style="flex-basis:100%; margin-bottom:1rem;"><canvas id="' + cid + '"></canvas></div>';
+        else html += '<p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:1rem;">' + (rated.length === 1 ? 'Hay 1 partido valorado. Con 2 o más se arma el gráfico de evolución.' : 'Todavía no valoraste ningún partido de este equipo. Abrí un Análisis de Partido y completá "Valoración del partido" para ver cómo evoluciona.') + '</p>';
+        // Tendencia por dimensión
+        if (rated.length >= 2) {
+            const tr = RATING_DIMS.map(d => ({ d: d, t: _evoTrend(rows.map(r => +r.ratings[d.key]).filter(n => n >= 1)) })).filter(x => x.t);
+            tr.push({ d: { label: 'Promedio general' }, t: _evoTrend(rated.map(r => r.avg)), strong: true });
+            html += '<h4 style="margin:0.4rem 0 0.6rem;">Tendencia (primeros partidos vs. últimos)</h4><div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:0.5rem; margin-bottom:1rem;">' + tr.filter(x => x.t).map(x => {
+                const up = x.t.delta > 0.25, down = x.t.delta < -0.25, col = up ? 'var(--success)' : down ? 'var(--danger)' : 'var(--text-muted)', ic = up ? 'fa-arrow-trend-up' : down ? 'fa-arrow-trend-down' : 'fa-minus';
+                const lv = v => RATING_LEVELS[Math.max(0, Math.min(3, Math.round(v) - 1))];
+                return '<div class="history-item" style="margin:0;' + (x.strong ? ' border-color:var(--accent);' : '') + '"><div><div class="hi-date">' + x.d.label + '</div><div class="hi-notes">' + lv(x.t.first) + ' → ' + lv(x.t.last) + '</div></div><div class="hi-rating" style="color:' + col + ';"><i class="fa-solid ' + ic + '"></i> ' + (x.t.delta > 0 ? '+' : '') + x.t.delta.toFixed(1) + '</div></div>';
+            }).join('') + '</div>';
+        }
+        // Línea de tiempo: qué cambió de un partido al siguiente
+        html += '<h4 style="margin:0.4rem 0 0.6rem;">Partido a partido</h4><div style="display:flex; flex-direction:column; gap:0.5rem;">';
+        rows.forEach((r, i) => {
+            const prev = i > 0 ? rows[i - 1] : null, notes = [];
+            if (prev && r.formation && prev.formation && r.formation.replace(/\s/g, '') !== prev.formation.replace(/\s/g, '')) notes.push('<span style="color:#f59e0b;"><i class="fa-solid fa-diagram-project"></i> Cambió de formación: ' + escapeHtml(prev.formation) + ' → ' + escapeHtml(r.formation) + '</span>');
+            if (prev && r.coach && prev.coach && _cNorm(r.coach) !== _cNorm(prev.coach)) notes.push('<span style="color:#f59e0b;"><i class="fa-solid fa-user-tie"></i> Cambió de técnico: ' + escapeHtml(prev.coach) + ' → ' + escapeHtml(r.coach) + '</span>');
+            if (prev && r.avg !== null && prev.avg !== null && Math.abs(r.avg - prev.avg) >= 0.6) notes.push('<span style="color:' + (r.avg > prev.avg ? 'var(--success)' : 'var(--danger)') + ';"><i class="fa-solid ' + (r.avg > prev.avg ? 'fa-arrow-up' : 'fa-arrow-down') + '"></i> Nivel general ' + (r.avg > prev.avg ? 'subió' : 'bajó') + ' respecto del partido anterior</span>');
+            html += '<div class="report-card" style="margin:0; cursor:pointer;" onclick="openTeamEditor(\'' + r.m.id + '\')"><div style="display:flex; gap:0.7rem; align-items:center;">' + chip(r) + '<div style="flex:1; min-width:0;"><div class="rc-title" style="margin:0;">' + (r.side === 'local' ? 'vs ' : '@ ') + escapeHtml(r.rival) + (r.gf !== null ? ' <span style="color:var(--text-muted); font-weight:400;">' + r.gf + '-' + r.gc + '</span>' : '') + '</div>' +
+                '<div class="rc-subtitle">' + [r.jornada ? escapeHtml(r.jornada) : '', r.competicion ? escapeHtml(r.competicion) : '', _fmtMatchDate(r.fecha), r.formation ? 'Formación ' + escapeHtml(r.formation) : '', r.coach ? 'DT ' + escapeHtml(r.coach) : ''].filter(Boolean).join(' · ') + '</div>' +
+                (notes.length ? '<div style="font-size:0.78rem; margin-top:0.2rem; display:flex; flex-direction:column; gap:0.1rem;">' + notes.join('') + '</div>' : '') + '</div>' +
+                (r.avg !== null ? '<div class="hi-rating" title="Promedio de las dimensiones valoradas">' + RATING_LEVELS[Math.round(r.avg) - 1] + '</div>' : '') + '</div></div>';
+        });
+        html += '</div>';
+        // Evaluaciones del formato anterior (puntaje 1-10), solo lectura
+        const legacy = [];
+        db.teams.forEach(t => { if (t.kind !== 'match' && _cNorm((t.general || {}).equipo) === _cNorm(teamName)) (t.history || []).forEach(h => { if (h.date && h.calificacion !== '' && h.calificacion != null) legacy.push(h); }); });
+        if (legacy.length) html += '<details style="margin-top:1rem;"><summary style="cursor:pointer; color:var(--text-muted); font-size:0.85rem;">Evaluaciones anteriores (puntaje 1-10 del formato anterior · ' + legacy.length + ')</summary><div style="margin-top:0.5rem;">' +
+            legacy.sort((a, b) => new Date(a.date) - new Date(b.date)).map(h => '<div class="history-item"><div><div class="hi-date">' + new Date(h.date).toLocaleDateString('es-AR') + '</div><div class="hi-notes">' + (h.obs ? escapeHtml(h.obs.substring(0, 140)) : 'Sin observaciones') + '</div></div><div class="hi-rating">' + escapeHtml(h.calificacion) + '</div></div>').join('') + '</div></details>';
+        container.innerHTML = html;
+        if (rated.length >= 2) _drawEvoChart(cid, rows);
+    }
+    function _drawEvoChart(cid, rows) {
+        const canvas = document.getElementById(cid); if (!canvas) return;
+        if (typeof Chart === 'undefined') { ensureChartJsLoaded().then(() => _drawEvoChart(cid, rows)).catch(() => {}); return; }
+        const st = getComputedStyle(document.documentElement), colorMain = st.getPropertyValue('--text-main').trim() || '#f8fafc', colorMuted = st.getPropertyValue('--text-muted').trim() || '#a1a1aa', colorBorder = st.getPropertyValue('--border').trim() || '#3f3f46', colorAccent = st.getPropertyValue('--accent').trim() || '#0ea5e9';
+        const labels = rows.map((r, i) => (r.jornada || (i + 1) + '°') + ' · ' + r.rival);
+        const ds = RATING_DIMS.map(d => ({ label: d.label, data: rows.map(r => (+r.ratings[d.key] >= 1 ? +r.ratings[d.key] : null)), borderColor: d.color, backgroundColor: d.color, tension: 0.25, spanGaps: true, borderWidth: 1.5, pointRadius: 3, hidden: true }));
+        ds.push({ label: 'Promedio general', data: rows.map(r => r.avg), borderColor: colorAccent, backgroundColor: colorAccent, tension: 0.25, spanGaps: true, borderWidth: 3.5, pointRadius: 5 });
+        const chart = new Chart(canvas, {
+            type: 'line', data: { labels: labels, datasets: ds },
+            options: {
+                responsive: true,
+                scales: {
+                    x: { ticks: { color: colorMuted, maxRotation: 50, autoSkip: false }, grid: { color: colorBorder } },
+                    y: { min: 0.6, max: 4.4, ticks: { color: colorMuted, callback: v => RATING_LEVELS[v - 1] || '' }, grid: { color: colorBorder }, afterBuildTicks: sc => { sc.ticks = [1, 2, 3, 4].map(v => ({ value: v })); } }
+                },
+                plugins: { legend: { labels: { color: colorMain } }, tooltip: { callbacks: { label: c => c.dataset.label + ': ' + (c.parsed.y === null ? '—' : RATING_LEVELS[Math.round(c.parsed.y) - 1] + ' (' + (Math.round(c.parsed.y * 10) / 10) + ')') } } }
+            }
+        });
+        _evoCharts.push(chart);
+    }
+
+    // Pestaña "Historial / Evolución" de un informe: equipo -> su evolución; partido -> la de local y visitante.
+    function renderTeamEvolutionLive() {
+        const box = document.getElementById('team-evolution-live'); if (!box) return;
+        const report = db.teams.find(t => t.id === currentEditingId); if (!report) return;
+        _destroyEvoCharts();
+        const isMatch = report.kind === 'match', histCard = document.getElementById('team-history-card');
+        if (histCard) histCard.style.display = isMatch ? 'none' : '';
+        const intro = document.getElementById('team-evolution-intro');
+        if (intro) intro.textContent = isMatch ? 'Cómo vienen evolucionando los dos equipos de este partido, según los partidos analizados (en orden de fecha).' : 'Se arma sola con los Análisis de Partido de este equipo, en orden de fecha: resultados, cambios de formación y de técnico, y el nivel valorado en cada partido.';
+        const names = isMatch ? [['Equipo Local', report.general.equipo], ['Equipo Visitante', report.general.rival]] : [['', report.general.equipo]];
+        box.innerHTML = names.map((n, i) => '<div id="evo-slot-' + i + '" style="margin-bottom:1.5rem;">' + (n[0] ? '<h4 style="margin-bottom:0.6rem;"><span style="color:var(--accent);">[' + n[0] + ']</span> ' + escapeHtml(n[1] || '—') + '</h4>' : '') + '<div class="evo-slot-body"></div></div>').join('');
+        names.forEach((n, i) => { const b = box.querySelector('#evo-slot-' + i + ' .evo-slot-body'); if (b) renderTeamEvolutionInto(b, n[1]); });
+    }
+    function renderTeamEvolutionChart() { renderTeamEvolutionLive(); }
+
+    function fillEvolutionTeamSelect() {
+        const sel = document.getElementById('evolution-team-select'); if (!sel) return;
+        const cur = sel.value, map = {};
+        db.teams.forEach(t => { const g = t.general || {}; (t.kind === 'match' ? [g.equipo, g.rival] : [g.equipo]).forEach(n => { const k = _cNorm(n); if (k && !map[k]) map[k] = String(n).trim(); }); });
+        const keys = Object.keys(map).sort((a, b) => map[a].localeCompare(map[b], 'es'));
+        sel.innerHTML = '<option value="">Seleccionar...</option>' + keys.map(k => '<option value="' + escapeHtml(map[k]) + '">' + escapeHtml(map[k]) + '</option>').join('');
+        sel.value = keys.some(k => map[k] === cur) ? cur : '';
+    }
+    function renderEvolutionTeamDetail() {
+        const container = document.getElementById('evolution-team-detail'); if (!container) return;
+        const name = document.getElementById('evolution-team-select').value;
+        _destroyEvoCharts();
+        if (!name) { container.innerHTML = '<p style="color:var(--text-muted)">Elegí un equipo para ver su evolución partido a partido.</p>'; return; }
+        renderTeamEvolutionInto(container, name);
+    }
+    // Resumen en Estadísticas de Equipos: tendencia del nivel general de cada equipo con 2 o más partidos valorados.
+    function renderTeamsEvolutionSummary() {
+        const box = document.getElementById('stats-teams-evolution-list'); if (!box) return;
+        const map = {};
+        db.teams.forEach(t => { if (t.kind !== 'match') return; const g = t.general || {}; [g.equipo, g.rival].forEach(n => { const k = _cNorm(n); if (k && !map[k]) map[k] = String(n).trim(); }); });
+        const list = Object.keys(map).map(k => { const rows = teamEvolutionData(map[k]) || [], rated = rows.filter(r => r.avg !== null); return { name: map[k], n: rows.length, rated: rated.length, t: _evoTrend(rated.map(r => r.avg)) }; })
+            .filter(x => x.t).sort((a, b) => b.t.delta - a.t.delta);
+        box.innerHTML = list.length ? list.map(x => {
+            const up = x.t.delta > 0.25, down = x.t.delta < -0.25, col = up ? 'var(--success)' : down ? 'var(--danger)' : 'var(--text-muted)', ic = up ? 'fa-arrow-trend-up' : down ? 'fa-arrow-trend-down' : 'fa-minus', lv = v => RATING_LEVELS[Math.max(0, Math.min(3, Math.round(v) - 1))];
+            return '<div class="history-item"><div><div class="hi-date">' + escapeHtml(x.name) + '</div><div class="hi-notes">' + lv(x.t.first) + ' → ' + lv(x.t.last) + ' · ' + x.rated + ' de ' + x.n + ' partidos valorados</div></div><div class="hi-rating" style="color:' + col + ';"><i class="fa-solid ' + ic + '"></i> ' + (x.t.delta > 0 ? '+' : '') + x.t.delta.toFixed(1) + '</div></div>';
+        }).join('') : '<p style="color:var(--text-muted)">Todavía no hay equipos con al menos 2 partidos valorados. Valorá partidos en "Valoración del partido" dentro de cada Análisis de Partido.</p>';
+    }
+
+    // === MINUTO DEL PARTIDO: siempre el minuto REAL (el segundo tiempo arranca en el 45'), tanto en vivo como cargado a mano ===
+    // Los eventos viejos del 2T guardados como tiempo relativo (ej. 12' del 2T) se leen como 57'.
+    function evRealMinute(ev) {
+        const m = typeof ev.minute === 'number' ? ev.minute : (parseInt(ev.minute, 10) || 0);
+        return (ev.half === 2 && m < 45) ? m + 45 : m;
+    }
+    function setClockMinute() {
+        const report = db.teams.find(t => t.id === currentEditingId); if (!report) return;
+        ensureClockData(report);
+        const mEl = document.getElementById('clock-set-minute'), sEl = document.getElementById('clock-set-second');
+        const min = parseInt(mEl.value, 10), sec = parseInt(sEl.value, 10) || 0;
+        if (isNaN(min) || min < 0) { alert('Escribí el minuto del partido al que querés ir (por ejemplo 72).'); return; }
+        const half = getActiveHalfState(report), base = report.clock.activeHalf === 2 ? 45 : 0;
+        if (min < base) { alert('El segundo tiempo arranca en el minuto 45. Para un minuto anterior cambiá a "Primer Tiempo".'); return; }
+        half.accumulatedMs = ((min - base) * 60 + Math.min(59, Math.max(0, sec))) * 1000;
+        if (half.running) half.startedAt = Date.now();
+        saveDB(); renderClockUI();
+        mEl.value = ''; sEl.value = '';
+    }
+    // Ajuste fino mientras mirás el video: +/- 1 minuto o +/- 5 segundos.
+    function nudgeClock(deltaSec) {
+        const report = db.teams.find(t => t.id === currentEditingId); if (!report) return;
+        ensureClockData(report);
+        const half = getActiveHalfState(report), cur = computeElapsedMs(half);
+        half.accumulatedMs = Math.max(0, cur + deltaSec * 1000);
+        if (half.running) half.startedAt = Date.now();
+        saveDB(); renderClockUI();
+    }
+
+    // === ANÁLISIS AUDIOVISUAL ANCLADO AL PARTIDO ===
+    let _mavFor = null;
+    function _avReady() { return window.SPE_AV && typeof SPE_AV.projectsFor === 'function'; }
+    async function renderMatchAV(match) {
+        const card = document.getElementById('match-av-card'), body = document.getElementById('match-av-body');
+        if (!card || !body) return;
+        if (!match || match.kind !== 'match') { card.style.display = 'none'; _mavFor = null; return; }
+        card.style.display = '';
+        if (!_avReady()) { body.innerHTML = '<p style="color:var(--text-muted); font-size:0.85rem;">El módulo audiovisual no está disponible en este momento.</p>'; return; }
+        _mavFor = match.id;
+        try {
+            const linked = await SPE_AV.projectsFor('match', match.id);
+            const all = await SPE_AV.listProjects();
+            if (_mavFor !== match.id) return;
+            const free = all.filter(p => !linked.some(l => l.id === p.id));
+            const icon = p => p.tipo === 'video' ? 'fa-film' : (p.tipo === 'image' || p.tipo === 'imagen' ? 'fa-regular fa-image' : 'fa-film');
+            body.innerHTML = (linked.length ? linked.map(p => `
+                <div class="report-card" style="margin:0 0 0.5rem 0; display:flex; align-items:center; gap:0.6rem;">
+                    <div style="flex:1; min-width:0; cursor:pointer;" onclick="openMatchAV('${p.id}')">
+                        <div class="rc-title"><i class="fa-solid ${p.tipo === 'video' ? 'fa-film' : 'fa-image'}"></i> ${escapeHtml(p.nombre)}</div>
+                        <div class="rc-subtitle">${p.tipo === 'video' ? 'Video' : (p.tipo ? 'Imagen' : 'Sin material todavía')}${p.descripcion ? ' · ' + escapeHtml(p.descripcion.slice(0, 80)) : ''}</div>
+                    </div>
+                    <button type="button" class="btn" onclick="openMatchAV('${p.id}')"><i class="fa-solid fa-up-right-from-square"></i> Abrir</button>
+                    <button type="button" class="btn btn-danger" title="Desvincular del partido (no borra el proyecto)" onclick="unlinkMatchAV('${p.id}')"><i class="fa-solid fa-link-slash"></i></button>
+                </div>`).join('') : '<p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:0.6rem;">Todavía no hay proyectos audiovisuales anclados a este partido.</p>') +
+                '<div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center; margin-top:0.4rem;">' +
+                (free.length ? '<select id="match-av-select" style="flex:1; min-width:200px; max-width:340px;"><option value="">Vincular un proyecto existente…</option>' + free.map(p => '<option value="' + p.id + '">' + escapeHtml(p.nombre) + '</option>').join('') + '</select><button type="button" class="btn" onclick="linkMatchAV()"><i class="fa-solid fa-link"></i> Vincular</button>' : '') +
+                '<button type="button" class="btn btn-primary" onclick="newMatchAV()"><i class="fa-solid fa-plus"></i> Nuevo proyecto para este partido</button></div>';
+        } catch (e) {
+            console.error('[Partido] audiovisual', e);
+            body.innerHTML = '<p style="color:var(--text-muted); font-size:0.85rem;">No se pudo leer el análisis audiovisual (¿iniciaste sesión con un perfil?).</p>';
+        }
+    }
+    function _curMatch() { const m = db.teams.find(t => t.id === currentEditingId); return m && m.kind === 'match' ? m : null; }
+    async function linkMatchAV() {
+        const m = _curMatch(), sel = document.getElementById('match-av-select'); if (!m || !sel || !sel.value) return;
+        try { await SPE_AV.addLink(sel.value, 'match', m.id); } catch (e) { alert('No se pudo vincular: ' + (e && e.message || e)); }
+        renderMatchAV(m);
+    }
+    async function unlinkMatchAV(projectId) {
+        const m = _curMatch(); if (!m) return;
+        if (!confirm('¿Desvincular este proyecto del partido? El proyecto no se borra, solo deja de estar anclado acá.')) return;
+        try { await SPE_AV.removeLink(projectId, 'match', m.id); } catch (e) { alert('No se pudo desvincular: ' + (e && e.message || e)); }
+        renderMatchAV(m);
+    }
+    async function newMatchAV() {
+        const m = _curMatch(); if (!m) return;
+        const g = m.general || {};
+        const def = [g.equipo, g.rival].filter(Boolean).join(' vs ') || 'Partido';
+        const nombre = prompt('Nombre del nuevo proyecto audiovisual:', def); if (nombre == null || !nombre.trim()) return;
+        try {
+            const p = await SPE_AV.createProject({ nombre: nombre.trim(), descripcion: [g.competicion, g.jornada, g.fecha].filter(Boolean).join(' · ') });
+            await SPE_AV.addLink(p.id, 'match', m.id);
+            openMatchAV(p.id);
+        } catch (e) { alert('No se pudo crear el proyecto: ' + (e && e.message || e)); }
+    }
+    function openMatchAV(projectId) {
+        navigate('audiovisual');
+        if (window.SPE_AV && SPE_AV.open) setTimeout(() => SPE_AV.open(projectId), 60);
+    }
+
     // Muestra, dentro de un Análisis de Partido, los Informes de Equipo detectados
     // automáticamente por coincidir el nombre con "Equipo Local" o "Equipo Visitante".
     function renderAutoLinkedTeamsForMatch(report) {
         const card = document.getElementById('link-team-report-card');
         const wrap = document.getElementById('link-team-auto-list');
         if(!card || !wrap) return;
-        if(report.kind !== 'match') { card.style.display = 'none'; renderMatchCompare(null); return; }
+        if(report.kind !== 'match') { card.style.display = 'none'; renderMatchCompare(null); renderMatchRatings(null); renderMatchAV(null); return; }
         fillCompetitionOptions();
         fillCoachOptions();
 
@@ -9103,6 +9346,8 @@ function createHeatmapStrokeController(opts) {
         card.style.display = '';
         wrap.innerHTML = html || '<p style="color:var(--text-muted); font-size:0.85rem;">Todavía no hay Informes de Equipo con ese nombre. En cuanto cargues uno con el mismo nombre de equipo, se van a vincular solos.</p>';
         renderMatchCompare(report);
+        renderMatchRatings(report);
+        if (_mavFor !== report.id) renderMatchAV(report);
     }
 
     // Muestra, dentro de un Informe de Equipo, todos los Análisis de Partido donde este
@@ -9178,7 +9423,7 @@ function createHeatmapStrokeController(opts) {
         saveDB();
         renderTeamHistory();
         renderTeamEvolutionChart();
-        alert('Se guardó la evaluación actual en el historial del equipo.');
+        alert('Se guardó la nota de seguimiento.');
     }
 
     function renderTeamHistory() {
@@ -9187,7 +9432,7 @@ function createHeatmapStrokeController(opts) {
         const report = db.teams.find(t => t.id === currentEditingId);
         container.innerHTML = '';
         if(!report || !report.history || report.history.length === 0) {
-            container.innerHTML = '<p style="color:var(--text-muted)">Todavía no hay evaluaciones guardadas en el historial de este equipo.</p>';
+            container.innerHTML = '<p style="color:var(--text-muted)">Todavía no hay notas de seguimiento guardadas para este equipo.</p>';
             return;
         }
         report.history.forEach((h, idx) => {
@@ -9209,72 +9454,11 @@ function createHeatmapStrokeController(opts) {
     function deleteTeamHistoryEntry(idx) {
         const report = db.teams.find(t => t.id === currentEditingId);
         if(!report || !report.history) return;
-        if(!confirm('¿Eliminar esta evaluación del historial?')) return;
+        if(!confirm('¿Eliminar esta nota de seguimiento?')) return;
         report.history.splice(idx, 1);
         saveDB();
         renderTeamHistory();
         renderTeamEvolutionChart();
-    }
-
-    function renderTeamEvolutionChart() {
-        const canvas = document.getElementById('chart-team-evolution');
-        const emptyMsg = document.getElementById('chart-team-evolution-empty');
-        if(!canvas) return;
-        if(typeof Chart === 'undefined') {
-            if(emptyMsg) emptyMsg.style.display = 'flex';
-            ensureChartJsLoaded().then(() => renderTeamEvolutionChart()).catch(() => {});
-            return;
-        }
-
-        const report = db.teams.find(t => t.id === currentEditingId);
-        const history = (report && report.history) || [];
-        const snapshots = history.filter(h => h.date && h.calificacion !== '').slice().sort((a, b) => new Date(a.date) - new Date(b.date));
-
-        if(snapshots.length < 2) {
-            if(matchChartInstances.teamEvolution) { matchChartInstances.teamEvolution.destroy(); matchChartInstances.teamEvolution = null; }
-            if(emptyMsg) emptyMsg.style.display = 'flex';
-            return;
-        }
-        if(emptyMsg) emptyMsg.style.display = 'none';
-
-        const style = getComputedStyle(document.documentElement);
-        const colorMain = style.getPropertyValue('--text-main').trim() || '#f8fafc';
-        const colorMuted = style.getPropertyValue('--text-muted').trim() || '#a1a1aa';
-        const colorBorder = style.getPropertyValue('--border').trim() || '#3f3f46';
-        const colorAccent = style.getPropertyValue('--accent').trim() || '#0ea5e9';
-
-        const data = {
-            datasets: [{
-                label: 'Calificación General',
-                data: snapshots.map(h => ({ x: new Date(h.date).getTime(), y: num(h.calificacion) })),
-                borderColor: colorAccent, backgroundColor: colorAccent, tension: 0.3
-            }]
-        };
-
-        if(matchChartInstances.teamEvolution) {
-            matchChartInstances.teamEvolution.data = data;
-            matchChartInstances.teamEvolution.update();
-        } else {
-            matchChartInstances.teamEvolution = new Chart(canvas, {
-                type: 'line',
-                data,
-                options: {
-                    responsive: true,
-                    scales: {
-                        x: {
-                            type: 'linear',
-                            ticks: {
-                                color: colorMuted,
-                                callback: (val) => new Date(val).toLocaleDateString('es-AR', { month: 'short', year: '2-digit' })
-                            },
-                            grid: { color: colorBorder }
-                        },
-                        y: { min: 0, max: 10, ticks: { color: colorMuted, precision: 0 }, grid: { color: colorBorder } }
-                    },
-                    plugins: { legend: { labels: { color: colorMain } } }
-                }
-            });
-        }
     }
 
     // === CRONÓMETRO DE PARTIDO ===
@@ -9309,7 +9493,7 @@ function createHeatmapStrokeController(opts) {
         const half = getActiveHalfState(report);
         const display = document.getElementById('clock-display');
         if(!display) return;
-        display.innerText = formatClockTime(computeElapsedMs(half));
+        display.innerText = formatClockTime(computeElapsedMs(half) + (report.clock.activeHalf === 2 ? 45 * 60000 : 0));
         display.classList.toggle('running', !!half.running);
 
         document.getElementById('clock-half-1-btn').classList.toggle('active', report.clock.activeHalf === 1);
@@ -9416,14 +9600,14 @@ function createHeatmapStrokeController(opts) {
         if(!report) return;
         ensureClockData(report);
         const half = getActiveHalfState(report);
-        const totalSec = Math.floor(computeElapsedMs(half) / 1000);
+        const totalSec = Math.floor(computeElapsedMs(half) / 1000) + (report.clock.activeHalf === 2 ? 45 * 60 : 0);
 
         document.getElementById('match-event-modal-title').innerText = 'Registrar ' + type;
         document.getElementById('me-type').value = type;
         document.getElementById('me-edit-id').value = '';
         document.getElementById('me-minute').value = Math.floor(totalSec / 60);
         document.getElementById('me-second').value = totalSec % 60;
-        document.getElementById('me-half-label').innerText = report.clock.activeHalf === 2 ? '2T' : '1T';
+        document.getElementById('me-half').value = report.clock.activeHalf === 2 ? '2' : '1';
         document.getElementById('me-who').value = '';
         document.getElementById('me-recipient').value = '';
         document.getElementById('me-sub-in').value = '';
@@ -9443,9 +9627,9 @@ function createHeatmapStrokeController(opts) {
         document.getElementById('match-event-modal-title').innerText = 'Editar ' + ev.type;
         document.getElementById('me-type').value = ev.type;
         document.getElementById('me-edit-id').value = ev.id;
-        document.getElementById('me-minute').value = ev.minute;
+        document.getElementById('me-minute').value = evRealMinute(ev);
         document.getElementById('me-second').value = ev.second;
-        document.getElementById('me-half-label').innerText = ev.half === 2 ? '2T' : '1T';
+        document.getElementById('me-half').value = ev.half === 2 ? '2' : '1';
         document.getElementById('me-who').value = ev.who || '';
         document.getElementById('me-recipient').value = ev.recipient || '';
         document.getElementById('me-sub-in').value = ev.subIn || '';
@@ -9464,6 +9648,7 @@ function createHeatmapStrokeController(opts) {
         const editId = document.getElementById('me-edit-id').value;
         const minute = parseInt(document.getElementById('me-minute').value, 10) || 0;
         const second = parseInt(document.getElementById('me-second').value, 10) || 0;
+        const half = document.getElementById('me-half').value === '2' ? 2 : 1;
         const type = document.getElementById('me-type').value;
         const detail = document.getElementById('me-detail').value.trim();
 
@@ -9480,12 +9665,12 @@ function createHeatmapStrokeController(opts) {
 
         if(editId) {
             const ev = report.matchEvents.find(e => e.id === editId);
-            if(ev) { ev.minute = minute; ev.second = second; ev.who = who; ev.recipient = recipient; ev.subIn = subIn; ev.subOut = subOut; ev.detail = detail; }
+            if(ev) { ev.half = half; ev.minute = minute; ev.second = second; ev.who = who; ev.recipient = recipient; ev.subIn = subIn; ev.subOut = subOut; ev.detail = detail; }
         } else {
             report.matchEvents.push({
                 id: 'ev_' + Date.now(),
                 type: type,
-                half: report.clock.activeHalf,
+                half: half,
                 minute: minute,
                 second: second,
                 who: who,
@@ -9496,7 +9681,7 @@ function createHeatmapStrokeController(opts) {
             });
         }
         // Ordena la línea de tiempo cronológicamente (por mitad y luego por minuto:segundo).
-        report.matchEvents.sort((a, b) => (a.half - b.half) || (a.minute - b.minute) || (a.second - b.second));
+        report.matchEvents.sort((a, b) => (a.half - b.half) || (evRealMinute(a) - evRealMinute(b)) || (a.second - b.second));
 
         saveDB();
         renderMatchEvents();
@@ -9537,7 +9722,7 @@ function createHeatmapStrokeController(opts) {
             return;
         }
         report.matchEvents.forEach(ev => {
-            const time = String(ev.minute).padStart(2, '0') + ':' + String(ev.second).padStart(2, '0') + ' (' + (ev.half === 2 ? '2T' : '1T') + ')';
+            const time = String(evRealMinute(ev)).padStart(2, '0') + ':' + String(ev.second).padStart(2, '0') + ' (' + (ev.half === 2 ? '2T' : '1T') + ')';
             let mainText = escapeHtml(ev.type);
             if(ev.type === 'Cambio') {
                 if(ev.subIn || ev.subOut) mainText += ' — Entra: ' + escapeHtml(ev.subIn || '—') + ' / Sale: ' + escapeHtml(ev.subOut || '—');
@@ -9586,7 +9771,7 @@ function createHeatmapStrokeController(opts) {
             items.push({
                 kind: 'event',
                 half: ev.half === 2 ? 2 : 1,
-                minute: typeof ev.minute === 'number' ? ev.minute : (parseInt(ev.minute, 10) || 0),
+                minute: evRealMinute(ev),
                 second: typeof ev.second === 'number' ? ev.second : (parseInt(ev.second, 10) || 0),
                 createdAtKey: createdAtKey,
                 data: ev
@@ -10797,7 +10982,7 @@ function createHeatmapStrokeController(opts) {
     function deletePlayerHistoryEntry(idx) {
         const report = db.players.find(p => p.id === currentEditingId);
         if(!report || !report.history) return;
-        if(!confirm('¿Eliminar esta evaluación del historial?')) return;
+        if(!confirm('¿Eliminar esta nota de seguimiento?')) return;
         report.history.splice(idx, 1);
         saveDB();
         renderPlayerHistory();
@@ -13381,6 +13566,15 @@ function createHeatmapStrokeController(opts) {
 
     function createNewBoard() {
         document.getElementById('new-board-name').value = '';
+        const report = db.teams.find(t => t.id === currentEditingId);
+        const sel = document.getElementById('new-board-source'), boards = (report && report.boards) || [];
+        sel.innerHTML = '<option value="">En blanco (sin fichas)</option>' + boards.map(b => '<option value="' + b.id + '">Copiar las fichas de «' + escapeHtml(b.name) + '» (' + ((b.tokens || []).filter(t => (t.type || 'player') === 'player').length) + ' jug.)</option>').join('');
+        // Por defecto se ofrece copiar la primera pizarra que ya tenga fichas (la formación de base).
+        const base = boards.find(b => (b.tokens || []).length);
+        sel.value = base ? base.id : '';
+        sel.onchange = () => { document.getElementById('new-board-copy-draw-group').style.display = sel.value ? '' : 'none'; };
+        sel.onchange();
+        document.getElementById('new-board-copy-draw').checked = false;
         document.getElementById('board-modal').style.display = 'flex';
     }
 
@@ -13389,7 +13583,19 @@ function createHeatmapStrokeController(opts) {
         const report = db.teams.find(t => t.id === currentEditingId);
         if(report) {
             const newBId = 'b_' + Date.now();
-            report.boards.push({ id: newBId, name: nameInput, tokens: [], drawings: [], ball: null, seqSteps: [], layersVisibility: Object.assign({}, DEFAULT_LAYERS_VISIBILITY) });
+            const nb = { id: newBId, name: nameInput, tokens: [], drawings: [], ball: null, seqSteps: [], layersVisibility: Object.assign({}, DEFAULT_LAYERS_VISIBILITY) };
+            const src = report.boards.find(b => b.id === document.getElementById('new-board-source').value);
+            if(src) {
+                const clone = v => JSON.parse(JSON.stringify(v));
+                const seed = Date.now();
+                // Fichas con ids nuevos (los ids no se pueden repetir entre pizarras de un mismo informe).
+                nb.tokens = clone(src.tokens || []).map((t, i) => { t.id = seed + i; return t; });
+                if(src.ball) nb.ball = clone(src.ball);
+                if(src.squadRef) nb.squadRef = clone(src.squadRef);
+                if(src.layersVisibility) nb.layersVisibility = Object.assign({}, DEFAULT_LAYERS_VISIBILITY, clone(src.layersVisibility));
+                if(document.getElementById('new-board-copy-draw').checked) nb.drawings = clone(src.drawings || []);
+            }
+            report.boards.push(nb);
             report.activeBoardId = newBId;
             updateBoardSelector();
             loadActiveBoard();
@@ -31415,6 +31621,7 @@ window.SPE_NEXUS = { selfTest: selfTest, open: open, close: close, compute: comp
     $('av-d-title').textContent = p.nombre; $('av-d-nombre').value = p.nombre; $('av-d-desc').value = p.descripcion; $('av-d-tags').value = p.etiquetas.join(', ');
     $('av-d-file').innerHTML = fileInfoHtml(p);
     $('av-d-info').textContent = 'Creado ' + fmt(p.creado) + ' · Modificado ' + fmt(p.modificado) + ' · ' + (links || []).length + ' vínculo(s)';
+    renderMatchLinks(p, links || []);
     $('av-d-id').textContent = p.id;
     var ph = $('av-ph'), ico = ph.firstElementChild, txt = ico.nextElementSibling, btns = ph.lastElementChild, isV = p.tipo === 'video';
     ico.className = isV ? 'fa-solid fa-film' : 'fa-regular fa-image';
@@ -31532,6 +31739,26 @@ window.SPE_NEXUS = { selfTest: selfTest, open: open, close: close, compute: comp
     if (S.profile && S.profile !== pid) { S.projects = []; S.openId = null; viewerClose(); }
     return refresh().then(function () { if (!S.openId) showList(); else bindViewer(); }).catch(function (e) { console.error('[AV]', e); toast('No se pudo abrir la base audiovisual: ' + errMsg(e), 6000); });
   }
+  /* Partidos a los que está anclado el proyecto (ver/cambiar desde el propio proyecto). */
+  function renderMatchLinks(p, links) {
+    var host = $('av-d-matches');
+    if (!host) { host = document.createElement('div'); host.id = 'av-d-matches'; host.className = 'av-sub'; var info = $('av-d-info'); info.parentNode.insertBefore(host, info.nextSibling); }
+    if (typeof db === 'undefined' || !db.teams) { host.innerHTML = ''; return; }
+    var matches = db.teams.filter(function (t) { return t.kind === 'match'; });
+    var label = function (m) { var g = m.general || {}; return ([g.equipo, g.rival].filter(Boolean).join(' vs ') || 'Partido sin nombre') + (g.fecha ? ' (' + g.fecha + ')' : ''); };
+    var linked = links.filter(function (l) { return l.tipo === 'match'; }).map(function (l) { return matches.find(function (m) { return m.id === l.destinoId; }); }).filter(Boolean);
+    var free = matches.filter(function (m) { return !linked.some(function (x) { return x.id === m.id; }); });
+    var esc = function (v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
+    host.innerHTML = '<div style="margin:.4rem 0 .2rem;"><i class="fa-solid fa-futbol"></i> Partidos anclados: ' + (linked.length ? linked.map(function (m) {
+      return '<span style="display:inline-flex;align-items:center;gap:.3rem;margin:.15rem .3rem .15rem 0;padding:.15rem .5rem;border:1px solid var(--border);border-radius:999px;"><a href="#" data-av-open-match="' + esc(m.id) + '" style="color:var(--accent);text-decoration:none;">' + esc(label(m)) + '</a><a href="#" data-av-unlink-match="' + esc(m.id) + '" title="Desvincular" style="color:var(--text-muted);text-decoration:none;">&times;</a></span>';
+    }).join('') : 'ninguno') + '</div>' + (free.length ? '<div style="display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;"><select id="av-d-match-sel" style="max-width:320px;"><option value="">Anclar a un partido…</option>' + free.map(function (m) { return '<option value="' + esc(m.id) + '">' + esc(label(m)) + '</option>'; }).join('') + '</select><button type="button" class="btn" data-av-link-match="1"><i class="fa-solid fa-link"></i> Anclar</button></div>' : '');
+    host.onclick = function (e) {
+      var t = e.target.closest('[data-av-open-match],[data-av-unlink-match],[data-av-link-match]'); if (!t) return; e.preventDefault();
+      if (t.hasAttribute('data-av-open-match')) { if (typeof openTeamEditor === 'function') openTeamEditor(t.getAttribute('data-av-open-match')); return; }
+      var op = t.hasAttribute('data-av-unlink-match') ? removeLink(p.id, 'match', t.getAttribute('data-av-unlink-match')) : (function () { var s = $('av-d-match-sel'); return s && s.value ? addLink(p.id, 'match', s.value) : Promise.resolve(); })();
+      op.then(function () { return linksOf(p.id); }).then(function (ls) { $('av-d-info').textContent = 'Creado ' + fmt(p.creado) + ' · Modificado ' + fmt(p.modificado) + ' · ' + ls.length + ' vínculo(s)'; renderMatchLinks(p, ls); }).catch(function (er) { toast('No se pudo cambiar el vínculo: ' + errMsg(er), 5000); });
+    };
+  }
   function openProject(id) {
     return Promise.all([getProject(id), linksOf(id)]).then(function (r) { if (!r[0]) { toast('El proyecto ya no existe.'); return refresh(); } showDetail(r[0], r[1]); });
   }
@@ -31602,7 +31829,7 @@ window.SPE_NEXUS = { selfTest: selfTest, open: open, close: close, compute: comp
       .then(function (r) { if (r[0] || r[1].length) throw new Error('Quedaron restos tras eliminar'); mark('eliminado sin restos'); rep.ok = true; return rep; })
       .catch(function (e) { rep.error = String(e && e.message || e); return id ? deleteProject(id).catch(function () {}).then(function () { return rep; }) : rep; });
   }
-  global.SPE_AV = { relinkVideo: relinkVideo, _A: A, _S: S, onShow: onShow, createProject: createProject, getProject: getProject, listProjects: listProjects, updateProject: updateProject, deleteProject: deleteProject,
+  global.SPE_AV = { open: function (id) { return onShow().then(function () { return openProject(id); }); }, relinkVideo: relinkVideo, _A: A, _S: S, onShow: onShow, createProject: createProject, getProject: getProject, listProjects: listProjects, updateProject: updateProject, deleteProject: deleteProject,
     importImage: importImage, validateImage: validateImage, importVideo: importVideo, validateVideo: validateVideo, _player: PL, getImage: getImage, getBlob: getBlobRec,
     addLink: addLink, removeLink: removeLink, linksOf: linksOf, projectsFor: projectsFor, selfTest: selfTest, _stores: ST, _viewer: V, _ann: A, annotations: { flush: function () { return flush(); }, undo: undo, redo: redo, exportImage: exportImage, get: function (id) { return run([ST.A], 'readonly', function (tx) { return tx.objectStore(ST.A).get('avan_' + id); }); } } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
