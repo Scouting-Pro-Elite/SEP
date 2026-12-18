@@ -1706,7 +1706,7 @@ body.sp-board-mode #sp-topbar-actions { gap: 4px; padding-right: 4px; margin-rig
 body.sp-board-mode .sp-top-btn { width: 36px; height: 36px; padding: 0; justify-content: center; }
 body.sp-board-mode .sp-top-btn span { display: none; }
 body.sp-board-mode .sp-top-btn i { font-size: 0.95rem; }
-#float-seq-step-count { display: none; }
+#float-seq-step-count { display: inline-block; }
 
 /* Dock inferior: herramientas en una sola fila deslizable, estilo TacticalPad */
 body.sp-board-mode .quick-tools { order: 9; flex: 0 0 auto; flex-wrap: nowrap !important; overflow-x: auto !important; overflow-y: hidden; margin: 0; padding: 4px 6px max(4px, env(safe-area-inset-bottom)); gap: 4px; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: #0b1020; }
@@ -2546,8 +2546,9 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
                     <button type="button" class="bt-btn btn-success" onclick="seqTogglePlay()" title="Simulación: reproducir/pausar"><i class="fa-solid fa-play" id="float-seq-play-icon"></i></button>
                     <button type="button" class="bt-btn" onclick="seqNextStep()" title="Simulación: paso siguiente"><i class="fa-solid fa-forward-step"></i></button>
                     <button type="button" class="bt-btn btn-primary" onclick="seqAddStep()" title="Simulación: guardar paso actual"><i class="fa-solid fa-plus"></i></button>
-                    <button type="button" class="bt-btn" onclick="seqClearAllSteps()" title="Simulación: borrar todos los pasos"><i class="fa-solid fa-trash"></i></button>
-                    <span id="float-seq-step-count" style="font-size:0.68rem; color:var(--text-muted); white-space:nowrap; padding:0 0.2rem;">0 pasos</span>
+                    <span id="float-seq-step-count" title="Paso actual / total" style="font-size:0.72rem; font-weight:700; color:var(--accent); white-space:nowrap; padding:0 0.2rem;">0</span>
+                    <button type="button" class="bt-btn" onclick="seqDeleteCurrentStep()" title="Borrar SOLO el paso actual (elegí el paso con anterior / siguiente)"><i class="fa-solid fa-trash"></i></button>
+                    <button type="button" class="bt-btn" onclick="seqClearAllSteps()" title="Borrar TODA la secuencia"><i class="fa-solid fa-broom"></i></button>
                     <div class="bt-sep"></div>
                     <button type="button" class="bt-btn" id="btn-pitch-orientation" onclick="togglePitchOrientation()" title="Cambiar a vista Vertical"><i class="fa-solid fa-tablet-screen-button"></i></button>
                     <!-- Pantalla completa (Prompt 6) sacada a pedido: quedó inestable en
@@ -2784,7 +2785,8 @@ body.sp-board-mode #view-team-editor.active { height: 100%; }
                                 <div style="display:flex; gap:0.3rem;">
                                     <button type="button" class="btn btn-primary" style="flex:1; font-size:0.68rem; padding:0.4rem;" onclick="seqAddStep()" title="Guardar el estado actual como nuevo paso"><i class="fa-solid fa-plus"></i> Guardar Paso</button>
                                     <button type="button" class="btn" style="flex:1; font-size:0.68rem; padding:0.4rem;" onclick="seqUpdateCurrentStep()" title="Actualizar el paso actual con la posición actual"><i class="fa-solid fa-rotate"></i></button>
-                                    <button type="button" class="btn btn-danger" style="flex:1; font-size:0.68rem; padding:0.4rem;" onclick="seqDeleteCurrentStep()" title="Eliminar el paso actual"><i class="fa-solid fa-trash"></i></button>
+                                    <button type="button" class="btn" style="flex:1; font-size:0.68rem; padding:0.4rem;" onclick="seqInsertStepAfterCurrent()" title="Insertar un paso nuevo justo después del actual (sin pisar los demás)"><i class="fa-solid fa-indent"></i></button>
+                                    <button type="button" class="btn btn-danger" style="flex:1; font-size:0.68rem; padding:0.4rem;" onclick="seqDeleteCurrentStep()" title="Eliminar el paso actual (los demás no se tocan)"><i class="fa-solid fa-trash"></i></button>
                                 </div>
                                 <div id="seq-steps-list" class="seq-steps-list"></div>
                                 <p style="color:var(--text-muted); font-size:0.62rem; margin:0.3rem 0 0;">Ubicá jugadores, pelota, conos, flechas y dibujos, y tocá "Guardar Paso" para capturar cada momento de la jugada. "Reproducir" anima el pasaje entre pasos.</p>
@@ -15327,12 +15329,58 @@ function createHeatmapStrokeController(opts) {
         saveDB();
     }
 
-    function seqDeleteCurrentStep() {
-        if(!activeBoard || !activeBoard.seqSteps || !activeBoard.seqSteps.length || activeBoard.seqIndex < 0) return;
-        if(!confirm('¿Eliminar este paso de la secuencia? Los demás pasos no se modifican.')) return;
-        activeBoard.seqSteps.splice(activeBoard.seqIndex, 1);
+    // --- Deshacer del borrado de pasos (se puede recuperar durante unos segundos) ---
+    let _seqUndo = null, _seqUndoTimer = null;
+    function seqRememberForUndo(label) {
+        _seqUndo = { boardId: activeBoard.id, steps: JSON.parse(JSON.stringify(activeBoard.seqSteps || [])), index: activeBoard.seqIndex };
+        let el = document.getElementById('seq-undo-notice');
+        if(!el) {
+            el = document.createElement('div'); el.id = 'seq-undo-notice';
+            el.style.cssText = 'position:fixed; left:50%; bottom:90px; transform:translateX(-50%); z-index:9999; background:var(--bg-card,#18181b); color:var(--text-main,#fff); border:1px solid var(--border,#3f3f46); border-radius:10px; padding:0.5rem 0.8rem; display:flex; gap:0.8rem; align-items:center; box-shadow:0 6px 24px rgba(0,0,0,.4); font-size:0.85rem;';
+            document.body.appendChild(el);
+        }
+        el.innerHTML = '<span>' + label + '</span><button type="button" class="btn btn-primary" style="padding:0.25rem 0.7rem;" onclick="seqUndoDelete()">Deshacer</button>';
+        el.style.display = 'flex';
+        clearTimeout(_seqUndoTimer);
+        _seqUndoTimer = setTimeout(() => { el.style.display = 'none'; }, 7000);
+    }
+    function seqUndoDelete() {
+        const el = document.getElementById('seq-undo-notice'); if(el) el.style.display = 'none';
+        if(!_seqUndo || !activeBoard || activeBoard.id !== _seqUndo.boardId) { _seqUndo = null; return; }
+        activeBoard.seqSteps = _seqUndo.steps;
+        activeBoard.seqIndex = _seqUndo.index;
+        if(activeBoard.seqSteps[activeBoard.seqIndex]) seqApplyState(activeBoard.seqSteps[activeBoard.seqIndex]);
+        _seqUndo = null;
+        renderSeqStepsList();
+        saveDB();
+    }
+
+    // Borra UN paso (el que elegís), sin tocar los demás. Se puede deshacer.
+    function seqDeleteStep(i) {
+        if(!activeBoard || !activeBoard.seqSteps || i < 0 || i >= activeBoard.seqSteps.length) return;
+        seqStopPlayback();
+        seqRememberForUndo('Paso ' + (i + 1) + ' borrado');
+        activeBoard.seqSteps.splice(i, 1);
+        if(activeBoard.seqIndex > i) activeBoard.seqIndex--;
         if(activeBoard.seqIndex >= activeBoard.seqSteps.length) activeBoard.seqIndex = activeBoard.seqSteps.length - 1;
-        if(activeBoard.seqSteps.length) seqApplyState(activeBoard.seqSteps[activeBoard.seqIndex]);
+        if(activeBoard.seqSteps.length && activeBoard.seqIndex >= 0) seqApplyState(activeBoard.seqSteps[activeBoard.seqIndex]);
+        renderSeqStepsList();
+        saveDB();
+    }
+    function seqDeleteCurrentStep() {
+        if(!activeBoard || !activeBoard.seqSteps || !activeBoard.seqSteps.length || activeBoard.seqIndex < 0) {
+            alert('No hay un paso elegido. Tocá el número de un paso (o usá anterior / siguiente) y después borralo.');
+            return;
+        }
+        seqDeleteStep(activeBoard.seqIndex);
+    }
+    // Inserta un paso nuevo justo después del actual (en vez de agregarlo siempre al final).
+    function seqInsertStepAfterCurrent() {
+        if(!activeBoard) return;
+        if(!activeBoard.seqSteps) activeBoard.seqSteps = [];
+        const at = activeBoard.seqIndex >= 0 ? activeBoard.seqIndex + 1 : activeBoard.seqSteps.length;
+        activeBoard.seqSteps.splice(at, 0, seqCloneState());
+        activeBoard.seqIndex = at;
         renderSeqStepsList();
         saveDB();
     }
@@ -15341,8 +15389,9 @@ function createHeatmapStrokeController(opts) {
     // fichas, dibujos ni pelota de la cancha, solo la secuencia grabada).
     function seqClearAllSteps() {
         if(!activeBoard || !activeBoard.seqSteps || !activeBoard.seqSteps.length) return;
-        if(!confirm('¿Borrar todos los pasos guardados de esta Simulación? Esta acción no se puede deshacer.')) return;
+        if(!confirm('¿Borrar TODOS los pasos de esta secuencia (' + activeBoard.seqSteps.length + ')? Si querés borrar uno solo, elegí el paso y usá el tacho de un paso.')) return;
         seqStopPlayback();
+        seqRememberForUndo('Secuencia borrada (' + activeBoard.seqSteps.length + ' pasos)');
         activeBoard.seqSteps = [];
         activeBoard.seqIndex = -1;
         renderSeqStepsList();
@@ -15516,7 +15565,7 @@ function createHeatmapStrokeController(opts) {
         const stepsN = (activeBoard && activeBoard.seqSteps ? activeBoard.seqSteps.length : 0);
         if(count) count.textContent = stepsN + ' pasos';
         const floatCount = document.getElementById('float-seq-step-count');
-        if(floatCount) floatCount.textContent = stepsN + ' pasos';
+        if(floatCount) floatCount.textContent = stepsN ? (Math.max(0, activeBoard.seqIndex) + 1) + '/' + stepsN : '0';
         if(!list) return;
         list.innerHTML = '';
         if(!activeBoard || !activeBoard.seqSteps) return;
@@ -15526,6 +15575,14 @@ function createHeatmapStrokeController(opts) {
             chip.textContent = String(i + 1);
             chip.title = 'Ir al paso ' + (i + 1);
             chip.onclick = () => { seqStopPlayback(); seqGoToStep(i); };
+            if(i === activeBoard.seqIndex) {
+                // El paso elegido muestra una "×" para borrar solo ese.
+                const x = document.createElement('span');
+                x.textContent = '×'; x.title = 'Borrar solo el paso ' + (i + 1);
+                x.style.cssText = 'margin-left:6px; padding:0 4px; font-size:0.95rem; line-height:1; border-radius:4px; background:rgba(0,0,0,0.18);';
+                x.onclick = (ev) => { ev.stopPropagation(); seqDeleteStep(i); };
+                chip.appendChild(x);
+            }
             list.appendChild(chip);
         });
     }
@@ -16370,7 +16427,7 @@ function createHeatmapStrokeController(opts) {
         } else {
             tk.dataset.lastTap = String(now);
             // 1 toque: selecciona la ficha (barra Resaltar / Nombrar); doble toque: modal completo.
-            if(tk.dataset.type !== 'cone' && window.__spTok) window.__spTok.select(tk.dataset.id);
+            if(window.__spTok) window.__spTok.select(tk.dataset.id);
         }
     }
 
@@ -21252,6 +21309,7 @@ const SP3D = (function(){
       const _st=getState(), _sel=_st.selTokId;
       _st.tokens.forEach(t=>{ const w=pctToWorld(t.y,t.x); const cone=t.type==='cone';
         pushShadowBlob(m,w.x,w.z,cone?1.45:1.35*TOKEN_SCALE,cone?1.45:1.0*TOKEN_SCALE);
+        if(cone && _sel!=null && t.id==_sel) pushSelectRing(m,w.x,w.z,2.1);
         if(cone) return;
         if(t.halo) pushHaloRing(m,w.x,w.z);
         if(t.hl) pushHighlightRing(m,w.x,w.z);
@@ -22589,7 +22647,7 @@ window.SP3D_ENGINE = SP3D;
   'use strict';
   var bridge = window.__sp3dBridge, pitch = document.getElementById('pitch'), L = window.spLinks;
   if (!bridge || !pitch || !L) return;
-  var selId = null, denyId = null, denyTimer = 0, warnMsg = '', warnTimer = 0;
+  var selId = null, denyId = null, denyTimer = 0, warnMsg = '', warnTimer = 0, barBusy = false, barBusyT = 0;
 
   var bar = document.createElement('div');
   bar.id = 'sp-tok-bar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Jugador seleccionado');
@@ -22607,6 +22665,7 @@ window.SP3D_ENGINE = SP3D;
       '<button type="button" class="tb" id="sp-tok-link" aria-pressed="true" title="Mostrar u ocultar las líneas de unión" hidden><i class="fa-solid fa-eye"></i><span>Líneas</span></button>' +
       '<button type="button" class="tb" id="sp-tok-sync" aria-pressed="false" title="Mover juntos a los jugadores de la conexión en curso" hidden><i class="fa-solid fa-arrows-up-down-left-right"></i><span>Juntos</span></button>' +
       '<button type="button" class="tb tb-ico" id="sp-tok-clr" title="Cancelar la conexión en curso" aria-label="Cancelar la conexión en curso" hidden><i class="fa-solid fa-eraser"></i></button>' +
+      '<button type="button" class="tb" id="sp-tok-del" title="Borrar este cono" hidden><i class="fa-solid fa-trash"></i><span>Borrar cono</span></button>' +
       '<button type="button" class="tb tb-ico" id="sp-tok-x" title="Cerrar" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>' +
     '</div>' +
     '<div class="tb-edit">' +
@@ -22620,7 +22679,7 @@ window.SP3D_ENGINE = SP3D;
   var q = function (id) { return bar.querySelector(id); };
   var lab = q('#sp-tok-label'), info = q('#sp-tok-info'), haloBtn = q('#sp-tok-halo'), hlBtn = q('#sp-tok-hl'), linkBtn = q('#sp-tok-link'), syncBtn = q('#sp-tok-sync'), clrBtn = q('#sp-tok-clr'),
       closeBtn = q('#sp-tok-close'), doneBtn = q('#sp-tok-done'), fEditBtn = q('#sp-tok-fedit'), fDelBtn = q('#sp-tok-fdel'), editBtn = q('#sp-tok-edit'),
-      numIn = q('#sp-tok-num'), nmIn = q('#sp-tok-nm');
+      numIn = q('#sp-tok-num'), nmIn = q('#sp-tok-nm'), delBtn = q('#sp-tok-del');
 
   function board() { return bridge.getBoard(); }
   function toks() { var b = board(); return (b && b.tokens) || []; }
@@ -22672,14 +22731,15 @@ window.SP3D_ENGINE = SP3D;
     var d = L.draft(), n = d.ids.length, figs = L.figures().length;
     if (!t && !n) { bar.classList.remove('on', 'editing'); return; }
     bar.classList.add('on');
-    lab.hidden = !t; hlBtn.hidden = !t; editBtn.hidden = !t; haloBtn.hidden = !t;
+    var isCone = !!(t && t.type === 'cone');
+    lab.hidden = !t; hlBtn.hidden = !t || isCone; editBtn.hidden = !t || isCone; haloBtn.hidden = !t || isCone; delBtn.hidden = !isCone;
     haloBtn.classList.toggle('is-hl', !!(t && t.halo)); haloBtn.setAttribute('aria-pressed', (t && t.halo) ? 'true' : 'false');
     haloBtn.title = (t && t.halo) ? 'Quitar la aureola de este jugador' : 'Resaltar a este jugador con una aureola que lo sigue (2D y 3D)';
     var inDraft = false, blocked = false, idx = 0;
     if (t) {
-      lab.textContent = (t.text ? 'N.º ' + t.text : 'Jugador') + (t.name ? ' · ' + t.name : '');
+      lab.textContent = isCone ? 'Cono' : (t.text ? 'N.º ' + t.text : 'Jugador') + (t.name ? ' · ' + t.name : '');
       d.ids.forEach(function (x, i) { if (x == t.id) { inDraft = true; idx = i + 1; } });
-      blocked = n > 0 && !inDraft && L.teamOf(t) !== d.team;
+      blocked = !isCone && n > 0 && !inDraft && L.teamOf(t) !== d.team;
     }
     hlBtn.classList.toggle('is-hl', inDraft); hlBtn.classList.toggle('is-blocked', blocked);
     hlBtn.setAttribute('aria-pressed', inDraft ? 'true' : 'false');
@@ -22704,7 +22764,15 @@ window.SP3D_ENGINE = SP3D;
     var linkOn = !bd || bd.hlLink !== false, syncOn = !!(bd && bd.hlSync);
     linkBtn.classList.toggle('is-hl', linkOn); linkBtn.setAttribute('aria-pressed', linkOn ? 'true' : 'false');
     syncBtn.classList.toggle('is-hl', syncOn); syncBtn.setAttribute('aria-pressed', syncOn ? 'true' : 'false');
-    var y = t ? tokenY() : null; bar.classList.toggle('at-bottom', y !== null && y < 0.26);
+    // Arriba/abajo con histéresis: si la ficha está cerca del borde de decisión, la barra NO salta de lugar
+    // (antes podía moverse justo cuando tocabas una opción y el toque caía en el vacío). Tampoco se mueve mientras
+    // la estás tocando o mientras escribís (el teclado del celular cambia el alto de la pantalla).
+    if (!barBusy && !bar.classList.contains('editing')) {
+      var y = t ? tokenY() : null, atB = bar.classList.contains('at-bottom');
+      if (!t) atB = false;
+      else if (y !== null) { if (!atB && y < 0.22) atB = true; else if (atB && y > 0.36) atB = false; }
+      bar.classList.toggle('at-bottom', atB);
+    }
   }
   function sync() {
     if (selId != null && !find(selId)) selId = null;
@@ -22714,7 +22782,7 @@ window.SP3D_ENGINE = SP3D;
 
   function select(id) {
     var t = find(id);
-    if (!t || t.type === 'cone' || !editable()) return;
+    if (!t || !editable()) return;
     selId = t.id; bar.classList.remove('editing');
     try { if (typeof sp2dDeselect === 'function') sp2dDeselect(); } catch (e) {}
     try { if (window.__sp3dEdit) window.__sp3dEdit.clear(); } catch (e) {}
@@ -22836,6 +22904,18 @@ window.SP3D_ENGINE = SP3D;
       if (e.key === 'Enter') { e.preventDefault(); if (inp === numIn) nmIn.focus(); else commitEdit(); }
       else if (e.key === 'Escape') { e.preventDefault(); closeEdit(); }
     });
+  });
+  // Mientras se toca la barra no se reubica (ver updateBar); se libera un momento después del toque.
+  bar.addEventListener('pointerdown', function () { barBusy = true; clearTimeout(barBusyT); }, true);
+  ['pointerup', 'pointercancel', 'click'].forEach(function (ev) {
+    bar.addEventListener(ev, function () { clearTimeout(barBusyT); barBusyT = setTimeout(function () { barBusy = false; }, 600); }, true);
+  });
+  delBtn.addEventListener('click', function () {
+    var t = find(selId); if (!t || t.type !== 'cone' || !editable()) return;
+    var el = domFor(t.id);
+    if (el && typeof deleteConeDirect === 'function') deleteConeDirect(el);
+    else { bridge.recordBoardHistory(); var b = board(); b.tokens = b.tokens.filter(function (x) { return x.id !== t.id; }); bridge.saveDB(); }
+    selId = null; bar.classList.remove('editing'); sync();
   });
   // La barra no debe iniciar gestos de la pizarra (arrastre, zoom, dibujo).
   ['pointerdown', 'pointerup', 'touchstart', 'mousedown', 'click', 'dblclick'].forEach(function (ev) {
